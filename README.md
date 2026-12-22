@@ -16,7 +16,11 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 0.3.6
+## What’s new in 0.3.7
+
+- **Swipe back after a reload.** If the phone app reloads on a settings screen, swiping back returns to the home screen instead of closing the app.
+
+## New in 0.3.6
 
 - **Threads by project.** Turn on **Group by project** under Display on the phone to list threads under a heading for each project, on the glasses and the phone. What needs you and your pinned threads stay on top.
 

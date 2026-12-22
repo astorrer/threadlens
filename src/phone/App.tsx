@@ -26,6 +26,9 @@ const readScreen = (): ScreenId | null => {
   try { return asScreen(sessionStorage.getItem(SCREEN_KEY)) } catch { return null }
 }
 
+/** Whether the current history entry is one of our screens. */
+const onEntry = () => asScreen((history.state as { screen?: unknown } | null)?.screen) !== null
+
 /** Home, or one settings screen above it. The phone's own back gesture works as well as the arrow. */
 function useScreen(): { screen: ScreenId | null; open: (id: ScreenId) => void; back: () => void } {
   const [screen, setScreen] = useState(readScreen)
@@ -39,7 +42,14 @@ function useScreen(): { screen: ScreenId | null; open: (id: ScreenId) => void; b
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  const onEntry = () => asScreen((history.state as { screen?: unknown } | null)?.screen) !== null
+  // A reload reopens the last screen but may lose its history entry, and then a back swipe closes the app.
+  // Put it back on the first touch: phones skip entries a page adds without one.
+  useEffect(() => {
+    if (!screen) return
+    const restore = () => { if (!onEntry()) history.pushState({ screen }, '') }
+    window.addEventListener('pointerup', restore, { once: true, capture: true })
+    return () => window.removeEventListener('pointerup', restore, { capture: true })
+  }, [screen])
   return {
     screen,
     // Never two screens deep, so going back always lands on home.

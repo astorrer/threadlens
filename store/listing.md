@@ -59,9 +59,9 @@ An independent client; not affiliated with T3 Tools or Even Realities.
 
 **Connections** — Traffic to a paired T3 Connect address passes through the managed tunnel.
 
-## Release notes (0.3.6)
+## Release notes (0.3.7)
 
-You can now list threads under a heading for each project, on the glasses and the phone. Turn on Group by project under Display. Threads that need you and pinned threads stay on top.
+If the phone app reloads on a settings screen, swiping back now returns to the home screen instead of closing the app.
 
 ## Reviewer notes
 

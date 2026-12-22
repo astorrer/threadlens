@@ -83,6 +83,22 @@ describe('phone in demo mode', () => {
     await waitFor(() => expect(pinned()).toBe(false))
   })
 
+  it('goes back to the home screen by swipe after a reload lost the history', async () => {
+    await open()
+    fireEvent.click(screen.getByText('Try the demo'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Display' }))
+    cleanup()
+    history.replaceState(null, '')
+    await open()
+    expect(await screen.findByRole('heading', { name: 'Display' })).toBeTruthy()
+    expect(history.state).toBeNull() // not before a touch: phones would skip it
+    fireEvent.pointerUp(document.body)
+    expect(history.state).toEqual({ screen: 'display' })
+    history.back()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Display' })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Display' })).toBeTruthy()
+  })
+
   it('goes back to the home screen with the arrow', async () => {
     await open()
     fireEvent.click(screen.getByText('Try the demo'))
