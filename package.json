@@ -36,7 +36,7 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^5.7.0",
     "vite": "^7.1.3",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.11"
   },
   "description": "Your pinned T3 Code threads on Even G2 glasses, live, with voice replies. Over Tailscale or T3 Connect.",
   "license": "MIT"
