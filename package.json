@@ -35,7 +35,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.7.0",
-    "vite": "^7.1.3",
+    "vite": "^7.3.8",
     "vitest": "^3.2.7"
   },
   "description": "Your pinned T3 Code threads on Even G2 glasses, live, with voice replies. Over Tailscale or T3 Connect.",
