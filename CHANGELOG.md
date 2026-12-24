@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.8
+
+- **Name the project as you speak.** Start a new thread with “In storefront, add dark mode” and it goes to that project, this once. The name has to come first, followed by a pause or the word “project”.
+
 ## 1.1.7
 
 - **Turn on sound answers at once.** The button goes away as soon as you tap it, instead of after the next screen update.
