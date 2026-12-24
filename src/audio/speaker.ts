@@ -52,6 +52,8 @@ export class Speaker {
   label = ''
   private audio: HTMLAudioElement | null = null
   private unlocked = false
+  /** A tap is turning the sound on: treated as on, so the button goes at once. */
+  private unlocking = false
   /** Bumped by every start and stop, so a synthesis that finishes after a stop is not played. */
   private generation = 0
   private words: SpokenWord[] = []
@@ -67,11 +69,15 @@ export class Speaker {
 
   get busy() { return this.state !== 'idle' }
   get paused() { return this.state === 'paused' || (this.state === 'loading' && this.pauseWhenReady) }
-  get ready() { return this.unlocked }
+  get ready() { return this.unlocked || this.unlocking }
 
   onChange(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  private changed() {
+    for (const listener of this.listeners) listener()
   }
 
   private set(state: SpeakerState, end?: SpeakerEnd) {
@@ -115,6 +121,9 @@ export class Speaker {
   async unlock(): Promise<boolean> {
     if (this.busy) return true
     const audio = this.element()
+    // play() can take a moment to settle (longer over Bluetooth), so say so now rather than after it.
+    this.unlocking = true
+    this.changed()
     try {
       audio.src = silence()
       await audio.play()
@@ -122,6 +131,8 @@ export class Speaker {
     } catch {
       this.unlocked = false
     }
+    this.unlocking = false
+    this.changed()
     return this.unlocked
   }
 

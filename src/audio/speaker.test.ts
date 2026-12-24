@@ -104,3 +104,29 @@ describe('Speaker rate', () => {
     listen.mockRestore()
   })
 })
+
+describe('Speaker unlock', () => {
+  it('counts as on from the tap, before the phone has started the sound', async () => {
+    const s = new Speaker()
+    let start!: () => void
+    vi.spyOn(FakeAudio.prototype, 'play').mockImplementation(() => new Promise<void>(resolve => { start = resolve }))
+    const seen: boolean[] = []
+    s.onChange(() => seen.push(s.ready))
+    const unlocked = s.unlock()
+    expect(s.ready).toBe(true)
+    expect(seen).toEqual([true])
+    start()
+    expect(await unlocked).toBe(true)
+    expect(seen).toEqual([true, true])
+  })
+
+  it('asks again when the phone refuses the sound', async () => {
+    const s = new Speaker()
+    vi.spyOn(FakeAudio.prototype, 'play').mockRejectedValue(new DOMException('no', 'NotAllowedError'))
+    const seen: boolean[] = []
+    s.onChange(() => seen.push(s.ready))
+    expect(await s.unlock()).toBe(false)
+    expect(s.ready).toBe(false)
+    expect(seen).toEqual([true, false])
+  })
+})

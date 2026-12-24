@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.7
+
+- **Turn on sound answers at once.** The button goes away as soon as you tap it, instead of after the next screen update.
+
 ## 1.1.6
 
 - **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
