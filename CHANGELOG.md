@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.2
+
+- **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
+
 ## 1.1.1
 
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.

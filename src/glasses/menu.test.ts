@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { menuLabel } from './controller'
+import { loadingText, menuLabel } from './controller'
 
 describe('menu labels', () => {
   it('fit the firmware’s 32 bytes, cut on a character boundary', () => {
@@ -10,5 +10,12 @@ describe('menu labels', () => {
     const wide = menuLabel('● ★ ▶ ■ □ ○ ● ★ ▶ ■ □ ○ ● ★ ▶')
     expect(new TextEncoder().encode(wide).length).toBeLessThanOrEqual(32)
     expect(menuLabel('   ')).toBe('·')
+  })
+})
+
+describe('loadingText', () => {
+  it('says why a thread has not loaded while it is tried again', () => {
+    expect(loadingText(null)).toBe('Loading…')
+    expect(loadingText('T3 server returned 502.')).toBe("Can't load this yet: T3 server returned 502.\nTrying again…")
   })
 })

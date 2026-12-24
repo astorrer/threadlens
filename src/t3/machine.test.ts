@@ -4,7 +4,7 @@ import { pcm16ToWav } from '../audio/wav'
 import { DEFAULT_SETTINGS } from '../settings'
 import type { ThreadLive } from './activity'
 import { diagnose } from './diagnose'
-import { Machine } from './machine'
+import { Machine, THREAD_RETRY_MS } from './machine'
 import { VOICE_ANSWER } from './send'
 
 const SHELL = 'orchestration.subscribeShell'
@@ -127,6 +127,35 @@ describe('an open thread', () => {
     machine.openThread('gone', () => {})
     await settle()
     expect(machine.error).toBe('T3 server returned 404.')
+  })
+
+  it('tries a failed first load again until it works, then streams', async () => {
+    const { server, machine } = setup()
+    const problems: Array<string | null> = []
+    let live: ThreadLive | undefined
+    const open = machine.openThread('a', next => { live = next }, problem => problems.push(problem))
+    await settle()
+    expect(problems).toEqual(['T3 server returned 404.'])
+    expect(live).toBeUndefined()
+    await settle(THREAD_RETRY_MS[0])
+    expect(problems).toEqual(['T3 server returned 404.', 'T3 server returned 404.'])
+    server.bodies.a = body([say('1', 'Here now')])
+    await settle(THREAD_RETRY_MS[1])
+    expect(live?.messages.map(m => m.text)).toEqual(['Here now'])
+    expect(problems.at(-1)).toBeNull()
+    expect(server.calls.find(c => c.tag === THREAD)?.payload).toEqual({ threadId: 'a', afterSequence: 5 })
+    open.close()
+  })
+
+  it('stops trying once the thread is closed', async () => {
+    const { server, machine } = setup()
+    const open = machine.openThread('gone', () => {})
+    await settle()
+    open.close()
+    const tries = () => server.fetch.mock.calls.filter(c => String(c[0]).includes('/threads/gone/')).length
+    const before = tries()
+    await settle(60_000)
+    expect(tries()).toBe(before)
   })
 
   it('follows visible threads for the list and lets go of hidden ones', async () => {

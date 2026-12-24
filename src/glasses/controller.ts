@@ -91,6 +91,11 @@ const CARD = { x: SIDE_W + BAR_W + 2, y: rowY(0), w: FULL_W - SIDE_W - BAR_W - 6
 
 const encoder = new TextEncoder()
 /** A menu label within the firmware's 32 UTF-8 bytes, cut on a character boundary. */
+/** "Loading…", or why it has not loaded yet while it is tried again. */
+export function loadingText(problem: string | null): string {
+  return problem ? `Can't load this yet: ${problem}\nTrying again…` : 'Loading…'
+}
+
 export function menuLabel(name: string): string {
   const clean = name.replace(/\s+/g, ' ').trim() || '·'
   if (encoder.encode(clean).length <= 32) return clean
@@ -203,6 +208,8 @@ export class GlassesController {
   private current: PinnedThread | null = null
   private live: ThreadLive = emptyLive()
   private openThread: OpenThread | null = null
+  /** Why the open thread has not loaded yet, while it is tried again. */
+  private loadProblem: string | null = null
   private openSuggestion: OpenThread | null = null
   /** T3's suggested next message for the open thread. */
   private suggestion: Suggestion | null = null
@@ -276,6 +283,8 @@ export class GlassesController {
   /** The live thread behind a thread page, while that page is showing. */
   private pageStream: { id: string; handle: OpenThread } | null = null
   private pageLive: ThreadLive = emptyLive()
+  /** Why the open page has not loaded yet, while it is tried again. */
+  private pageProblem: string | null = null
   /** What the compose screen starts: a thread, or a thread that becomes a page. */
   private composeKind: 'thread' | 'page' = 'thread'
   /** How a page started by voice keeps itself current. */
@@ -1037,7 +1046,8 @@ export class GlassesController {
       this.closePageStream()
       this.pageLive = emptyLive()
       this.pageImage = null
-      this.pageStream = { id: page, handle: machine.openThread(meta.threadId, live => { this.pageLive = live; this.scheduleRender() }) }
+      this.pageProblem = null
+      this.pageStream = { id: page, handle: machine.openThread(meta.threadId, live => { this.pageLive = live; this.scheduleRender() }, problem => { this.pageProblem = problem; this.scheduleRender() }) }
     }
     const thread = machine.thread(meta.threadId)
     const reply = this.pageLive.messages.findLast(m => m.role === 'assistant' && m.text.trim())
@@ -1047,7 +1057,7 @@ export class GlassesController {
     const textWidthPx = image ? FULL_W - BAR_W - 4 - image.w - 8 : TEXT_W
     const body = reply ? plainText(text).split('\n').flatMap(line => (line.trim() ? wrapWidth(line, textWidthPx - 8) : [''])) : []
     const reading = reply ? this.followPage(page, body) : null
-    const lines: PageLine[] = !this.pageLive.sequence && !reply ? [{ text: 'Loading…', dim: true }]
+    const lines: PageLine[] = !this.pageLive.sequence && !reply ? loadingText(this.pageProblem).split('\n').map(text => ({ text, dim: true }))
       : body.length ? body.map((text, i) => (i === reading ? { text, select: 'reading' } : { text })) : [{ text: 'Nothing here yet. Hold to say what this page should show.', dim: true }]
     const busy = thread ? isBusy(thread.status) : false
     const step = currentStep(this.pageLive)
@@ -1160,6 +1170,7 @@ export class GlassesController {
     this.current = thread
     this.screen = 'thread'
     this.live = emptyLive()
+    this.loadProblem = null
     this.scroll = initialScroll()
     this.notice = ''
     this.markSeen(thread)
@@ -1171,7 +1182,7 @@ export class GlassesController {
       }
       if (this.current) this.markSeen(this.machineOf(this.current)?.thread(this.current.id) ?? this.current)
       this.scheduleRender()
-    })
+    }, problem => { this.loadProblem = problem; this.scheduleRender() })
     if (machine.canOperateTasks) {
       this.openSuggestion = machine.openSuggestion(thread.id, suggestion => {
         this.suggestion = suggestion
@@ -1268,7 +1279,7 @@ export class GlassesController {
       { slot: 'side', x: edge - TITLE_SIDE_W, y: rowY(0), w: TITLE_SIDE_W, h: rowsH(1), text: badge, brightness: mark === 'run' || mark === 'ask' ? BRIGHT : DIM },
       ...time.boxes,
       // Chat sits between the title and the live line, so the newest activity is at the bottom, under the newest message.
-      { slot: 'body', x: 0, y: rowY(1), w: TEXT_W, h: rowsH(rows), text: loading ? 'Loading…' : bottomAnchor(lit ? view.lines.map((l, i) => (i === at ? '' : l)) : view.lines, rows) || 'No messages yet.', brightness: lit ? DIM : MID },
+      { slot: 'body', x: 0, y: rowY(1), w: TEXT_W, h: rowsH(rows), text: loading ? loadingText(this.loadProblem) : bottomAnchor(lit ? view.lines.map((l, i) => (i === at ? '' : l)) : view.lines, rows) || 'No messages yet.', brightness: lit ? DIM : MID },
       ...(lit ? [{ slot: 'selected' as const, x: 0, y: rowY(1), w: TEXT_W, h: rowsH(rows), text: bottomAnchor(view.lines.map((l, i) => (i === at ? l : '')), rows), brightness: BRIGHT }] : []),
       ...this.barBoxes(bar, rowY(1), rowsH(rows)),
       { slot: 'status', x: 0, y: rowY(1 + rows), w: FULL_W, h: rowsH(1), text: fitWidth(status.text, FULL_W - 4), brightness: status.brightness },
