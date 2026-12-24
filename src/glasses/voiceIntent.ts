@@ -1,5 +1,8 @@
-/** Lower case, letters and digits only, single spaces; "bob's" stays one word. */
-const normalize = (text: string) => text.toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+/** Without accents and in lower case: "Café" and "cafe" are the same word. */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Lower case, letters and digits only (any script), single spaces; "bob's" stays one word. */
+const normalize = (text: string) => plain(text).replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /** Ways a project's name may come out of speech to text: "web-app" as "web app" or "webapp". */
 function spoken(title: string): string[] {
@@ -19,7 +22,8 @@ const PAUSE = /[,.:;!?\u2013\u2014]\s/
  */
 export function projectFromWords<P extends { id: string; title: string }>(text: string, projects: P[]): { project: P; rest: string } | null {
   // Each word with where it starts and ends in the original text, so the rest keeps its case and punctuation.
-  const tokens = [...text.matchAll(/[a-z0-9]+/gi)].map(m => ({ word: m[0].toLowerCase(), start: m.index ?? 0, end: (m.index ?? 0) + m[0].length }))
+  // Letters of any script, with their accents, so "Café" is one word and nothing of it is left in the rest.
+  const tokens = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map(m => ({ word: plain(m[0]), start: m.index ?? 0, end: (m.index ?? 0) + m[0].length }))
   const lead = LEAD.exec(tokens.map(t => t.word).join(' '))
   if (!lead) return null
   const skip = lead[0].trim().split(' ').length

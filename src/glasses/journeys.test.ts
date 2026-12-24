@@ -699,6 +699,36 @@ describe('naming a project', () => {
     expect(g.text('status')).toContain('new thread in billing-api')
     expect(g.fleet.state.settings.projectId).toBe('web')
   })
+
+  it('leaves the machine’s own project as it was', async () => {
+    const g = await glasses({ settings: { sendDelay: 0 } })
+    await g.fleet.updateNewThread('demo', { projectId: 'web' })
+    const launch = vi.spyOn(g.demo(), 'launch')
+    await g.tap()
+    await say(g, 'In billing API, add an invoice export')
+    expect(launch.mock.calls[0][0].settings.projectId).toBe('api')
+    expect(newThreadFor(g.fleet.state.settings, 'demo').projectId).toBe('web')
+  })
+
+  it('does not name a project for a new page', async () => {
+    const g = await glasses({ settings: { sendDelay: 0 } })
+    await g.fleet.updateNewThread('demo', { projectId: 'web' })
+    const launch = vi.spyOn(g.demo(), 'launch')
+    await g.pick('New page by voice')
+    await say(g, 'In billing API, show open invoices')
+    expect(launch.mock.calls[0][0].settings.projectId).toBe('web')
+    expect(launch.mock.calls[0][0].text).toContain('In billing API, show open invoices')
+  })
+
+  it('sends a recording it could not transcribe to the chosen project', async () => {
+    const g = await glasses({ settings: { sendDelay: 0 } })
+    await g.fleet.updateNewThread('demo', { projectId: 'web' })
+    const launch = vi.spyOn(g.demo(), 'launch')
+    await g.tap()
+    await say(g, null)
+    expect(launch.mock.calls[0][0].settings.projectId).toBe('web')
+    expect(launch.mock.calls[0][0].attachment?.mimeType).toBe('audio/wav')
+  })
 })
 
 describe('the suggested reply', () => {

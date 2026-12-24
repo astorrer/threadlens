@@ -20,6 +20,14 @@ describe('projectFromWords', () => {
     expect(projectFromWords(said, projects)).toEqual({ project: projects.find(p => p.id === id), rest })
   })
 
+  it('reads names with accents or in other scripts whole', () => {
+    const more = [{ id: 'cafe', title: 'Café' }, { id: 'ja', title: '日本' }, { id: 'resume', title: 'Résumé site' }]
+    expect(projectFromWords('In café, fix the menu', more)).toEqual({ project: more[0], rest: 'fix the menu' })
+    expect(projectFromWords('In cafe: fix the menu', more)).toEqual({ project: more[0], rest: 'fix the menu' })
+    expect(projectFromWords('In 日本, fix the build', more)).toEqual({ project: more[1], rest: 'fix the build' })
+    expect(projectFromWords('In resume site, add a photo', more)).toEqual({ project: more[2], rest: 'add a photo' })
+  })
+
   it('leaves the words alone when no project is named first', () => {
     expect(projectFromWords('Add dark mode in web app', projects)).toBeNull()
     expect(projectFromWords('In the kitchen, make tea', projects)).toBeNull()
