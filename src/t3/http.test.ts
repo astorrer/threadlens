@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Net } from '../net'
-import { exchangePairing, fetchConnectOrigin, findServer, sessionIdForRemoval, uploadUrl } from './http'
+import { exchangePairing, fetchConnectOrigin, fetchThread, findServer, sessionIdForRemoval, uploadUrl } from './http'
 
 describe('uploadUrl', () => {
   const origin = 'https://mac.tail.ts.net'
@@ -77,5 +77,31 @@ describe('pairing permissions', () => {
       const net = { fetch: async () => Response.json({ authenticated: true, sessionId }) } as unknown as Net
       expect(await sessionIdForRemoval(net, session)).toBeUndefined()
     }
+  })
+})
+
+describe('fetchThread', () => {
+  const session = { origin: 'https://box.test', accessToken: 't', expiresAt: Date.now() + 60_000, scope: 'orchestration:read' }
+  const body = { snapshotSequence: 7, projection: { messages: [] } }
+
+  it('asks again at a fresh address when the Even bridge hands back a bare 304', async () => {
+    const fetch = vi.fn(async (input: string) => input.includes('&fresh=') ? Response.json(body) : new Response(null, { status: 304 }))
+    expect(await fetchThread({ fetch } as unknown as Net, session, 'a b')).toEqual(body)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[0][0]).toBe('https://box.test/api/orchestration/threads/a%20b/bounded?compactTurnItems=1&dedupeBodies=1&compactIds=1')
+    expect(fetch.mock.calls[1][0]).toMatch(/&fresh=\d+$/)
+    expect(fetch.mock.calls.map(c => (c as unknown as [string, RequestInit])[1].cache)).toEqual(['no-store', 'no-store'])
+  })
+
+  it('asks once when the server sends the thread', async () => {
+    const fetch = vi.fn(async () => Response.json(body))
+    expect(await fetchThread({ fetch } as unknown as Net, session, 'a')).toEqual(body)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('still fails when the fresh ask is not answered either', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 304 }))
+    await expect(fetchThread({ fetch } as unknown as Net, session, 'a')).rejects.toThrow('T3 server returned 304.')
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

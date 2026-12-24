@@ -68,11 +68,17 @@ export async function fetchShell(net: Net, session: Session): Promise<ShellSnaps
   return json<ShellSnapshot>(response)
 }
 
+/**
+ * T3 tags each thread with an ETag. Inside the Even app, fetch goes through a native bridge that keeps
+ * its own HTTP cache, sends If-None-Match, and hands the bare 304 to us instead of the cached body; an
+ * unchanged thread then would not open. So ask for no cache, and if a 304 comes anyway, ask again at
+ * an address the bridge has never cached.
+ */
 export async function fetchThread(net: Net, session: Session, threadId: string): Promise<ThreadBounded> {
-  const response = await net.fetch(
-    `${session.origin}/api/orchestration/threads/${encodeURIComponent(threadId)}/bounded?compactTurnItems=1&dedupeBodies=1&compactIds=1`,
-    { headers: headers(session) },
-  )
+  const url = `${session.origin}/api/orchestration/threads/${encodeURIComponent(threadId)}/bounded?compactTurnItems=1&dedupeBodies=1&compactIds=1`
+  const init: RequestInit = { headers: headers(session), cache: 'no-store' }
+  let response = await net.fetch(url, init)
+  if (response.status === 304) response = await net.fetch(`${url}&fresh=${Date.now()}`, init)
   return json<ThreadBounded>(response)
 }
 

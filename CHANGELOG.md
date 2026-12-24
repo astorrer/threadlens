@@ -6,6 +6,7 @@ What changed for people using Thread Lens. The newest release is also in the [RE
 
 - **Hear replies.** Turn on **Voice → Read replies aloud** on the phone, and your phone reads replies through your Bluetooth headphones or the car. Read the latest reply, from the top of the screen, or one of your pages. The glasses light up the line being read. **Auto-read** reads new replies as threads finish. Your own T3 server makes the voice, so it needs T3 server 0.1.15 or later.
 - **Longer voice messages.** Set **Longest message** under Voice, from 1 to 10 minutes. The default is now 3 minutes instead of 1.
+- **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.
 
 ## 1.0.0
 
