@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.5
+
+- **Read aloud is set per machine.** With several machines paired, pick one under **Settings for**: on or off, the voice, speed, skip code and auto-read are that machine’s own, and a thread is read with the settings of the machine it is on. Picking a voice no longer jumps back to the first one.
+
 ## 1.1.4
 
 - **Pick whose voices to set.** With several machines paired, **Voices on** under Read aloud picks the machine whose voices you choose and test. The tab says when it is getting them, and why when a machine does not answer, instead of leaving **Test the voice** greyed out.

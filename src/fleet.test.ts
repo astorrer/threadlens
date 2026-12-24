@@ -70,3 +70,18 @@ describe('Fleet.setMachineOn', () => {
     vi.useRealTimers()
   })
 })
+
+describe('Fleet.updateReadAloud', () => {
+  it('changes one machine as a unit, leaving the others on the shared setup', async () => {
+    const fleet = new Fleet(net, memory(), 'test')
+    await fleet.init()
+    await fleet.startDemo()
+    expect(fleet.readsAloud).toBe(false)
+    await fleet.updateReadAloud('demo', { enabled: true, voice: 'bm_george' })
+    expect(fleet.state.settings.readAloudByMachine.demo).toMatchObject({ enabled: true, voice: 'bm_george', provider: 'local', speed: 1 })
+    expect(fleet.state.settings.readAloud.enabled).toBe(false)
+    expect(fleet.readsAloud).toBe(true)
+    await fleet.updateReadAloud('demo', { speed: 1.5 })
+    expect(fleet.state.settings.readAloudByMachine.demo).toMatchObject({ voice: 'bm_george', speed: 1.5 })
+  })
+})

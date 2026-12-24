@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { newestReply } from './machine'
-import { normalizeSettings } from '../settings'
+import { normalizeSettings, readAloudFor } from '../settings'
 import { allTimings, chooseSpeech, speechError, speechText, type SpeechCatalog } from './readAloud'
 
 describe('speechText', () => {
@@ -67,12 +67,24 @@ describe('speechError', () => {
 
 describe('read aloud settings', () => {
   it('starts off, without auto-read, and drops bad values', () => {
-    expect(normalizeSettings({}).readAloud).toEqual({ enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open', machineId: '' })
+    expect(normalizeSettings({}).readAloud).toEqual({ enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open' })
     expect(normalizeSettings({ readAloud: { provider: 'openai', speed: 9, autoRead: true, autoReadScope: 'all' } }).readAloud).toMatchObject({ provider: 'local', speed: 1, autoRead: true, autoReadScope: 'open' })
     expect(normalizeSettings({ readAloud: { enabled: true, provider: 'elevenlabs' } }).readAloud).toMatchObject({ enabled: true, provider: 'elevenlabs' })
     expect(normalizeSettings({ readAloud: { enabled: true, provider: 'off' } }).readAloud.enabled).toBe(false)
-    expect(normalizeSettings({ readAloud: { machineId: 'zen' } }).readAloud.machineId).toBe('zen')
-    expect(normalizeSettings({ readAloud: { machineId: 7 } }).readAloud.machineId).toBe('')
+  })
+
+  it('keeps a setup per machine, and the shared one for machines without their own', () => {
+    const settings = normalizeSettings({
+      readAloud: { enabled: true, voice: 'af_heart', machineId: 'zen' },
+      readAloudByMachine: { zen: { enabled: true, voice: 'bm_george', speed: 1.25 }, mac: { enabled: false }, bad: 'nope' },
+    })
+    expect(settings.readAloudMachine).toBe('zen')
+    expect(readAloudFor(settings, 'zen')).toMatchObject({ enabled: true, voice: 'bm_george', speed: 1.25 })
+    expect(readAloudFor(settings, 'mac').enabled).toBe(false)
+    expect(readAloudFor(settings, 'dev')).toMatchObject({ enabled: true, voice: 'af_heart' })
+    expect(readAloudFor(settings, undefined).voice).toBe('af_heart')
+    expect(readAloudFor(settings, 'bad')).toMatchObject({ enabled: false, provider: 'local' })
+    expect(normalizeSettings({ readAloudMachine: 7 }).readAloudMachine).toBe('')
   })
 })
 

@@ -7,7 +7,7 @@ import { speaker } from '../audio/speaker'
 import { speechCache } from '../audio/speechCache'
 import { Fleet } from '../fleet'
 import type { Net } from '../net'
-import { DEFAULT_SETTINGS } from '../settings'
+import { DEFAULT_SETTINGS, readAloudFor } from '../settings'
 import { App } from './App'
 
 function memoryStore(): ConstructorParameters<typeof Fleet>[1] {
@@ -127,16 +127,16 @@ describe('Read aloud', () => {
     await turnedOn()
     await screen.findByText('Voice model')
     await choose('Voice model', 'Big')
-    await saved(() => expect(fleet.state.settings.readAloud).toMatchObject({ enabled: true, model: 'big', voice: '' }))
+    await saved(() => expect(readAloudFor(fleet.state.settings, 'demo')).toMatchObject({ enabled: true, model: 'big', voice: '' }))
     await choose('Voice', 'dan')
     await choose('Speed', '1.5×')
     fireEvent.click(screen.getByRole('switch', { name: 'Skip code' }))
     fireEvent.click(screen.getByRole('switch', { name: 'Auto-read new replies' }))
     await screen.findByText('Auto-read from')
     await choose('Auto-read from', /pinned/i)
-    await saved(() => expect(fleet.state.settings.readAloud).toMatchObject({ voice: 'dan', speed: 1.5, skipCode: false, autoRead: true, autoReadScope: 'pinned' }))
+    await saved(() => expect(readAloudFor(fleet.state.settings, 'demo')).toMatchObject({ voice: 'dan', speed: 1.5, skipCode: false, autoRead: true, autoReadScope: 'pinned' }))
     await choose('Voice from', 'ElevenLabs')
-    await saved(() => expect(fleet.state.settings.readAloud).toMatchObject({ provider: 'elevenlabs', model: '', voice: '' }))
+    await saved(() => expect(readAloudFor(fleet.state.settings, 'demo')).toMatchObject({ provider: 'elevenlabs', model: '', voice: '' }))
   })
 
   it('tests the voice, with pause and stop at the top of the page', async () => {
@@ -164,7 +164,7 @@ describe('Read aloud', () => {
     expect(speaker.busy).toBe(false)
     expect(speaker.lastEnd).toBe('stopped')
     expect(clear).toHaveBeenCalledOnce()
-    await saved(() => expect(fleet.state.settings.readAloud.enabled).toBe(false))
+    await saved(() => expect(readAloudFor(fleet.state.settings, 'demo').enabled).toBe(false))
   })
 
   it('says what is missing on the T3 machine', async () => {

@@ -12,7 +12,7 @@ import { Recorder } from '../audio/recorder'
 import { AUDIO_PROBLEM_TEXT, audioProblem, durationMs, peak, pcm16ToWav } from '../audio/wav'
 import type { Fleet, FleetState } from '../fleet'
 import { currentStep, emptyLive, type PendingRequest, type ThreadLive } from '../t3/activity'
-import { fitNote, isThreadPage, pagePrompt, PAGES, spokenText, threadPageId, voiceText, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from '../settings'
+import { fitNote, isThreadPage, pagePrompt, PAGES, readAloudFor, spokenText, threadPageId, voiceText, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from '../settings'
 import { isMissing, RESET_TEXT, type Insights } from '../t3/insights'
 import { families, limitWarnings, visibleLimits, type LimitAccount } from '../t3/limits'
 import { VOICE_ANSWER } from '../t3/send'
@@ -1711,7 +1711,17 @@ export class GlassesController {
 
   // --- read aloud --------------------------------------------------------------------------
 
-  private get readSettings() { return this.fleet.state.settings.readAloud }
+  /** The read-aloud setup of a machine: each machine has its own. */
+  private readSettingsFor(machineId: string | undefined) { return readAloudFor(this.fleet.state.settings, machineId) }
+
+  /** The machine of the thread or page on the glasses, whose setup the menus follow. */
+  private get readMachineId(): string | undefined {
+    if (this.screen === 'thread' && this.current) return this.current.machineId
+    const meta = this.page && isThreadPage(this.page) ? this.threadPage(this.page) : undefined
+    return meta?.machineId
+  }
+
+  private get readSettings() { return this.readSettingsFor(this.readMachineId) }
 
   /** Read-aloud items for the thread and page menus: stop while reading, and auto-read on or off. */
   private readMenu(): Array<[number, string]> {
@@ -1739,8 +1749,10 @@ export class GlassesController {
   }
 
   private async toggleAutoRead() {
+    const machineId = this.readMachineId
+    if (!machineId) return
     const readAloud = { ...this.readSettings, autoRead: !this.readSettings.autoRead }
-    await this.fleet.updateSettings({ readAloud })
+    await this.fleet.updateReadAloud(machineId, { autoRead: readAloud.autoRead })
     const scope = readAloud.autoReadScope === 'pinned' ? 'pinned threads' : 'this thread'
     await this.showNotice(readAloud.autoRead ? `Auto-read on: new replies in ${scope} are read aloud` : 'Auto-read off', 3500)
   }
@@ -1802,7 +1814,7 @@ export class GlassesController {
     this.readingOrigin = item.origin ?? null
     if (item.reply) this.lastRead.set(item.reply.key, item.reply.id)
     try {
-      await speaker.speak(item.label, item.text, () => item.machine.speech(item.text, this.readSettings))
+      await speaker.speak(item.label, item.text, () => item.machine.speech(item.text, this.readSettingsFor(item.machine.id)))
     } catch (error) {
       await this.showNotice(error, 6000)
     }
@@ -1822,7 +1834,7 @@ export class GlassesController {
   }
 
   private readNext() {
-    if (!this.readSettings.enabled) this.readQueue = []
+    this.readQueue = this.readQueue.filter(item => this.readSettingsFor(item.machine.id).enabled)
     if (speaker.busy || !this.readQueue.length) return
     // Not over a recording: wait for it to go out.
     if (this.recorder.busy || this.hold) { setTimeout(() => this.readNext(), 2000); return }
@@ -1839,7 +1851,7 @@ export class GlassesController {
 
   /** A thread finished: with auto-read on, read its new reply (the open thread's, or any pinned one's). */
   private autoRead(done: { machineId: string; threadId: string; title: string; page: boolean; how: FinishedHow }, state: FleetState) {
-    const r = state.settings.readAloud
+    const r = readAloudFor(state.settings, done.machineId)
     if (!r.enabled || !r.autoRead) return
     const key = `${done.machineId}:${done.threadId}`
     const openThread = this.screen === 'thread' && this.current !== null && keyOf(this.current) === key

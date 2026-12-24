@@ -6,7 +6,7 @@ import { speech } from '../../test/t3Server'
 import { speaker } from '../audio/speaker'
 import { Fleet } from '../fleet'
 import type { Net } from '../net'
-import { DEFAULT_SETTINGS, type NewThreadSettings, type ReadAloudSettings } from '../settings'
+import { DEFAULT_SETTINGS, readAloudFor, type NewThreadSettings, type ReadAloudSettings } from '../settings'
 import { GlassesController } from './controller'
 
 /**
@@ -879,7 +879,7 @@ describe('reading aloud', () => {
     const { g, spoken } = await listening()
     await g.open('Release notes')
     await g.pick('Turn on auto-read')
-    expect(g.fleet.state.settings.readAloud.autoRead).toBe(true)
+    expect(readAloudFor(g.fleet.state.settings, 'demo').autoRead).toBe(true)
     await change(g, 'd3', 'running')
     await change(g, 'd3', 'completed', { role: 'assistant', text: 'All shipped.' })
     expect(spoken()).toEqual(['All shipped.'])

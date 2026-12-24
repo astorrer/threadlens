@@ -96,7 +96,7 @@ export function App({ fleet }: { fleet: Fleet }) {
       </header>
 
       <main className="px-3">
-        {paired && state.settings.readAloud.enabled && <SoundBar />}
+        {paired && fleet.readsAloud && <SoundBar />}
         {toast && (
           <div role="status" className={`fixed inset-x-3 bottom-4 z-50 mx-auto max-w-xl rounded-[6px] px-4 py-3 text-[15px] ${toast.ok ? 'bg-accent text-text-highlight' : 'bg-negative text-white'}`}>{toast.text}</div>
         )}

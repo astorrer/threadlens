@@ -43,8 +43,15 @@ export interface NewThreadSettings {
   dashboardActions: boolean
   /** Show limits that belong to one model (like "Weekly · Fable") on the Usage page, dashboard and in warnings. */
   perModelLimits: boolean
-  /** Replies read aloud on the phone (and so its Bluetooth headphones), made by the T3 server. */
+  /**
+   * Replies read aloud on the phone (and so its Bluetooth headphones), made by the T3 server. This is
+   * the setup for machines that have none of their own in `readAloudByMachine`.
+   */
   readAloud: ReadAloudSettings
+  /** Each machine's own read-aloud setup, by machine id: machines have their own voices and keys. */
+  readAloudByMachine: Record<string, ReadAloudSettings>
+  /** The machine whose read-aloud setup the Voice tab shows; empty for the default machine. */
+  readAloudMachine: string
 }
 
 export type ReadAloudProvider = 'local' | 'xai' | 'openrouter' | 'elevenlabs'
@@ -64,11 +71,6 @@ export interface ReadAloudSettings {
   autoRead: boolean
   /** Which threads auto-read listens to. */
   autoReadScope: AutoReadScope
-  /**
-   * The machine whose voices the Voice tab lists and tests; empty for the default machine. Replies are
-   * always read by the machine their thread is on.
-   */
-  machineId: string
 }
 
 /** `open`: the thread or page on the glasses. `pinned`: that, and every pinned thread and page. */
@@ -86,7 +88,12 @@ export const READ_ALOUD_PROVIDERS: Array<{ value: ReadAloudProvider; label: stri
   { value: 'xai', label: 'Grok TTS' },
 ]
 export const READ_ALOUD_SPEEDS = [0.75, 1, 1.25, 1.5]
-export const DEFAULT_READ_ALOUD: ReadAloudSettings = { enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open', machineId: '' }
+export const DEFAULT_READ_ALOUD: ReadAloudSettings = { enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open' }
+
+/** A machine's read-aloud setup: its own, or the shared one until it has its own. */
+export function readAloudFor(settings: Pick<NewThreadSettings, 'readAloud' | 'readAloudByMachine'>, machineId: string | undefined): ReadAloudSettings {
+  return (machineId && settings.readAloudByMachine[machineId]) || settings.readAloud
+}
 
 function normalizeReadAloud(raw: unknown): ReadAloudSettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -101,7 +108,6 @@ function normalizeReadAloud(raw: unknown): ReadAloudSettings {
     skipCode: typeof o.skipCode === 'boolean' ? o.skipCode : d.skipCode,
     autoRead: typeof o.autoRead === 'boolean' ? o.autoRead : d.autoRead,
     autoReadScope: AUTO_READ_SCOPES.some(a => a.value === o.autoReadScope) ? (o.autoReadScope as AutoReadScope) : d.autoReadScope,
-    machineId: typeof o.machineId === 'string' ? o.machineId.slice(0, 200) : d.machineId,
   }
 }
 
@@ -279,6 +285,8 @@ export const DEFAULT_SETTINGS: NewThreadSettings = {
   dashboardActions: true,
   perModelLimits: true,
   readAloud: DEFAULT_READ_ALOUD,
+  readAloudByMachine: {},
+  readAloudMachine: '',
 }
 
 const KEY = 't3g2.settings'
@@ -312,6 +320,11 @@ export function normalizeSettings(raw: unknown): NewThreadSettings {
     dashboardActions: typeof o.dashboardActions === 'boolean' ? o.dashboardActions : true,
     perModelLimits: typeof o.perModelLimits === 'boolean' ? o.perModelLimits : true,
     readAloud: normalizeReadAloud(o.readAloud),
+    readAloudByMachine: Object.fromEntries(Object.entries(o.readAloudByMachine && typeof o.readAloudByMachine === 'object' ? o.readAloudByMachine : {})
+      .slice(0, 20).map(([id, r]) => [id.slice(0, 200), normalizeReadAloud(r)])),
+    // Saved by 1.1.4 inside readAloud.
+    readAloudMachine: typeof o.readAloudMachine === 'string' ? o.readAloudMachine.slice(0, 200)
+      : typeof (o.readAloud as { machineId?: unknown } | undefined)?.machineId === 'string' ? (o.readAloud as { machineId: string }).machineId.slice(0, 200) : '',
   }
 }
 

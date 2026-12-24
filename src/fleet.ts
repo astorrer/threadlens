@@ -1,5 +1,5 @@
 import type { Net } from './net'
-import { DEFAULT_SETTINGS, loadSettings, normalizePages, pagePrompt, saveSettings, UPDATE_RULE, threadPageId, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from './settings'
+import { DEFAULT_SETTINGS, loadSettings, normalizePages, pagePrompt, readAloudFor, saveSettings, UPDATE_RULE, threadPageId, type NewThreadSettings, type Page, type PageUpdates, type ReadAloudSettings, type ThreadPage } from './settings'
 import { CANDIDATE_ORIGINS } from './config'
 import { diagnose, type DiagStep } from './t3/diagnose'
 import { exchangePairing, fetchConnectOrigin, fetchDescriptor, findServer, sessionIdForRemoval, type Descriptor } from './t3/http'
@@ -362,6 +362,19 @@ export class Fleet {
     this.state = { ...this.state, settings }
     await saveSettings(this.store, settings)
     this.recompute(true)
+  }
+
+  /** Changes one machine's read-aloud setup; it becomes that machine's own from then on. */
+  async updateReadAloud(machineId: string, patch: Partial<ReadAloudSettings>) {
+    const settings = this.state.settings
+    const own = { ...readAloudFor(settings, machineId), ...patch }
+    await this.updateSettings({ readAloudByMachine: { ...settings.readAloudByMachine, [machineId]: own } })
+  }
+
+  /** Whether any machine reads aloud: then the phone needs its sound turned on. */
+  get readsAloud(): boolean {
+    const ids = [...this.machines.keys()]
+    return ids.some(id => readAloudFor(this.state.settings, id).enabled)
   }
 
   private async persist() {
