@@ -67,10 +67,12 @@ describe('speechError', () => {
 
 describe('read aloud settings', () => {
   it('starts off, without auto-read, and drops bad values', () => {
-    expect(normalizeSettings({}).readAloud).toEqual({ enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open' })
+    expect(normalizeSettings({}).readAloud).toEqual({ enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open', machineId: '' })
     expect(normalizeSettings({ readAloud: { provider: 'openai', speed: 9, autoRead: true, autoReadScope: 'all' } }).readAloud).toMatchObject({ provider: 'local', speed: 1, autoRead: true, autoReadScope: 'open' })
     expect(normalizeSettings({ readAloud: { enabled: true, provider: 'elevenlabs' } }).readAloud).toMatchObject({ enabled: true, provider: 'elevenlabs' })
     expect(normalizeSettings({ readAloud: { enabled: true, provider: 'off' } }).readAloud.enabled).toBe(false)
+    expect(normalizeSettings({ readAloud: { machineId: 'zen' } }).readAloud.machineId).toBe('zen')
+    expect(normalizeSettings({ readAloud: { machineId: 7 } }).readAloud.machineId).toBe('')
   })
 })
 

@@ -16,8 +16,9 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 1.1.3
+## What’s new in 1.1.4
 
+- **Pick whose voices to set.** With several machines paired, **Voices on** under Read aloud picks the machine whose voices you choose and test. The tab says when it is getting them, and why when a machine does not answer, instead of leaving **Test the voice** greyed out.
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.
 - **Hear replies.** Turn on **Voice → Read replies aloud** on the phone, and your phone reads replies through your Bluetooth headphones or the car. Read the latest reply, from the top of the screen, or one of your pages. The glasses light up the line being read. **Auto-read** reads new replies as threads finish. Your own T3 server makes the voice, so it needs T3 server 0.1.15 or later.

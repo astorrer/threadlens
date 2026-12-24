@@ -20,7 +20,9 @@ const SAMPLE = 'This is how replies from your T3 threads will sound.'
 /** Read aloud: which T3 voice reads replies, and a test that also turns on the phone's sound. */
 function ReadAloud({ fleet, state }: { fleet: Fleet; state: FleetState }) {
   const r = state.settings.readAloud
-  const machine = fleet.defaultMachine
+  const machines = state.machines
+  const machine = (r.machineId ? fleet.machine(r.machineId) : undefined) ?? fleet.defaultMachine
+  const machineLabel = machines.find(m => m.id === machine?.id)?.label ?? 'your T3 machine'
   const speaker = useSpeaker()
   const [catalog, setCatalog] = useState<SpeechCatalog | null>(null)
   const [error, setError] = useState('')
@@ -31,7 +33,7 @@ function ReadAloud({ fleet, state }: { fleet: Fleet; state: FleetState }) {
     setError('')
     if (!machine || !r.enabled) return
     let live = true
-    machine.speechCatalog(r.provider, true).then(c => live && setCatalog(c), e => live && setError(e instanceof Error ? e.message : String(e)))
+    machine.voices(r.provider).then(c => live && setCatalog(c), e => live && setError(e instanceof Error ? e.message : String(e)))
     return () => { live = false }
   }, [machine, r.provider, r.enabled])
 
@@ -58,7 +60,7 @@ function ReadAloud({ fleet, state }: { fleet: Fleet; state: FleetState }) {
   return (
     <Section
       label="Read aloud"
-      note={<>Replies are read on this phone, so you hear them in your Bluetooth headphones. On the glasses, in a thread, tap then hold for <b>Read latest reply</b> or <b>Read from here</b>, which starts at the top of the screen and reads on to the end; the screen scrolls along and lights up the line being read. The voice is made by your T3 machine; download local voices, or add a cloud key, in T3 Settings → Voice.</>}
+      note={<>Replies are read on this phone, so you hear them in your Bluetooth headphones. On the glasses, in a thread, tap then hold for <b>Read latest reply</b> or <b>Read from here</b>, which starts at the top of the screen and reads on to the end; the screen scrolls along and lights up the line being read. The voice is made by the T3 machine the thread is on; download local voices, or add a cloud key, in T3 Settings → Voice. <b>Voices on</b> picks the machine whose voices you set and test here.</>}
     >
       <ToggleRow
         label="Read replies aloud"
@@ -68,9 +70,15 @@ function ReadAloud({ fleet, state }: { fleet: Fleet; state: FleetState }) {
       />
       {r.enabled && (
         <>
+          {machines.length > 1 && (
+            <Row label="Voices on">
+              <Select title="Voices on" value={machine?.id ?? ''} options={machines.map(m => ({ value: m.id, label: m.label }))} onValueChange={machineId => set({ machineId, model: '', voice: '' })} />
+            </Row>
+          )}
           <Row label="Voice from">
             <Select title="Voice from" value={r.provider} options={READ_ALOUD_PROVIDERS} onValueChange={provider => set({ provider: provider as ReadAloudProvider, model: '', voice: '' })} />
           </Row>
+          {!catalog && !problem && machine && <div className="bg-surface px-4 py-3 text-[13px] text-text-dim">Getting the voices on {machineLabel}…</div>}
           {problem && <div className="bg-surface px-4 py-3 text-[13px] text-negative">{problem}{missing.length > 0 && r.provider === 'local' && ` Small ones that run without a GPU: Pocket TTS English, Kokoro 82M.`}</div>}
           {models.length > 0 && (
             <Row label="Voice model">

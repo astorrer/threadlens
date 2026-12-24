@@ -84,6 +84,7 @@ interface Speaking {
 
 /** How long T3 gets to answer before reading aloud says it cannot be reached. */
 const ANSWER_MS = 10_000
+const NO_ANSWER = 'Cannot reach T3, and this is not kept on the phone.'
 
 /** One paired T3 server: its live thread feed, plus everything we ask of it. */
 export class Machine {
@@ -497,6 +498,14 @@ export class Machine {
     return catalog
   }
 
+  /** The voices this machine offers now, or an error when it does not answer within a few seconds. */
+  voices(provider: SynthesisProvider): Promise<SpeechCatalog> {
+    return this.answered(this.speechCatalog(provider, true)).catch((error: unknown) => {
+      if (error instanceof Error && error.message === NO_ANSWER) throw new Error(`${this.record.label} did not answer. Reading aloud needs T3 0.1.15 or later, and the machine on.`)
+      throw error
+    })
+  }
+
   /** Starts reading `text` aloud on this machine; returns the audio stream's URL and its playback rate. */
   async speech(text: string, settings: ReadAloudSettings): Promise<SpeechAudio> {
     if (!settings.enabled) throw new Error('Read aloud is off. Turn it on in the phone app.')
@@ -560,7 +569,7 @@ export class Machine {
   private answered<T>(request: Promise<T>): Promise<T> {
     let timer: ReturnType<typeof setTimeout>
     const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Cannot reach T3, and this is not kept on the phone.')), ANSWER_MS)
+      timer = setTimeout(() => reject(new Error(NO_ANSWER)), ANSWER_MS)
     })
     return Promise.race([request, late]).finally(() => clearTimeout(timer))
   }

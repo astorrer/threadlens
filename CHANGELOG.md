@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.4
+
+- **Pick whose voices to set.** With several machines paired, **Voices on** under Read aloud picks the machine whose voices you choose and test. The tab says when it is getting them, and why when a machine does not answer, instead of leaving **Test the voice** greyed out.
+
 ## 1.1.3
 
 - **Read aloud sits under Voice messages** on the phone’s Voice tab, before Quick replies.

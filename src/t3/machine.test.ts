@@ -90,6 +90,23 @@ describe('live thread list', () => {
   })
 })
 
+describe('voices', () => {
+  it('names the machine when it does not answer', async () => {
+    const { machine } = setup()
+    vi.spyOn(machine, 'speechCatalog').mockReturnValue(new Promise(() => {}))
+    const asked = machine.voices('local')
+    const failed = expect(asked).rejects.toThrow('Box did not answer. Reading aloud needs T3 0.1.15 or later, and the machine on.')
+    await settle(10_000)
+    await failed
+  })
+
+  it('passes on what the server says', async () => {
+    const { machine } = setup()
+    vi.spyOn(machine, 'speechCatalog').mockRejectedValue(new Error('Unlock the API key vault on the T3 machine.'))
+    await expect(machine.voices('local')).rejects.toThrow('Unlock the API key vault')
+  })
+})
+
 describe('an open thread', () => {
   it('loads, streams from where the snapshot ended, and stops when closed', async () => {
     const { server, machine } = setup()

@@ -64,6 +64,11 @@ export interface ReadAloudSettings {
   autoRead: boolean
   /** Which threads auto-read listens to. */
   autoReadScope: AutoReadScope
+  /**
+   * The machine whose voices the Voice tab lists and tests; empty for the default machine. Replies are
+   * always read by the machine their thread is on.
+   */
+  machineId: string
 }
 
 /** `open`: the thread or page on the glasses. `pinned`: that, and every pinned thread and page. */
@@ -81,7 +86,7 @@ export const READ_ALOUD_PROVIDERS: Array<{ value: ReadAloudProvider; label: stri
   { value: 'xai', label: 'Grok TTS' },
 ]
 export const READ_ALOUD_SPEEDS = [0.75, 1, 1.25, 1.5]
-export const DEFAULT_READ_ALOUD: ReadAloudSettings = { enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open' }
+export const DEFAULT_READ_ALOUD: ReadAloudSettings = { enabled: false, provider: 'local', model: '', voice: '', speed: 1, skipCode: true, autoRead: false, autoReadScope: 'open', machineId: '' }
 
 function normalizeReadAloud(raw: unknown): ReadAloudSettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -96,6 +101,7 @@ function normalizeReadAloud(raw: unknown): ReadAloudSettings {
     skipCode: typeof o.skipCode === 'boolean' ? o.skipCode : d.skipCode,
     autoRead: typeof o.autoRead === 'boolean' ? o.autoRead : d.autoRead,
     autoReadScope: AUTO_READ_SCOPES.some(a => a.value === o.autoReadScope) ? (o.autoReadScope as AutoReadScope) : d.autoReadScope,
+    machineId: typeof o.machineId === 'string' ? o.machineId.slice(0, 200) : d.machineId,
   }
 }
 

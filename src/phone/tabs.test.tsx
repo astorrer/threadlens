@@ -104,6 +104,19 @@ describe('Read aloud', () => {
     return said
   }
 
+  it('says it is getting the voices, and why it has none when the machine does not answer', async () => {
+    await openTab('Voice')
+    const machine = fleet.machine('demo')!
+    let fail: (error: Error) => void = () => {}
+    vi.spyOn(machine, 'voices').mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Read replies aloud' }))
+    await screen.findByText(/Getting the voices on/)
+    expect(screen.getByText('Test the voice').closest('button')?.disabled).toBe(true)
+    fail(new Error('Demo did not answer. Reading aloud needs T3 0.1.15 or later, and the machine on.'))
+    await screen.findByText(/did not answer/)
+    expect(screen.queryByText(/Getting the voices on/)).toBeNull()
+  })
+
   it('shows only its switch until it is turned on', async () => {
     await openTab('Voice')
     expect(screen.queryByText('Voice from')).toBeNull()
