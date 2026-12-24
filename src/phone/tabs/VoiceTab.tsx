@@ -207,9 +207,9 @@ export function VoiceTab({ fleet, state }: { fleet: Fleet; state: FleetState }) 
         </Row>
       </Section>
 
-      <QuickReplies fleet={fleet} saved={s.quickReplies} />
-
       <ReadAloud fleet={fleet} state={state} />
+
+      <QuickReplies fleet={fleet} saved={s.quickReplies} />
 
       <Section
         label="Added to voice messages"

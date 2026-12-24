@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.3
+
+- **Read aloud sits under Voice messages** on the phone’s Voice tab, before Quick replies.
+
 ## 1.1.2
 
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
