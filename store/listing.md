@@ -41,6 +41,7 @@ Thread Lens shows your T3 Code threads live: which agents are working, what each
 - Short alerts when a thread needs you, finishes or fails, or a limit runs low; a daily spend budget. All optional
 - Speak answers to questions and tap to review approvals; quick replies from the menu, and T3's own suggested next message
 - Start a new thread by voice with the defaults you set on your phone
+- Have replies read aloud through your headphones or car, the glasses following along. Optional
 - Pin, settle, snooze or stop a thread from the glasses menu; list threads by project if you like
 
 Thread Lens connects only to T3 Code servers you run yourself (T3 Code is free and open source). Run the pairing command shown in Machines and enter the code. It prefers Tailscale and can switch to a separately paired T3 Connect address. It has no servers, accounts or analytics of its own.
@@ -56,13 +57,13 @@ An independent client; not affiliated with T3 Tools or Even Realities.
 
 **Access permissions:** Microphone (push-to-talk and hands-free recording), network (your paired T3 servers)
 
-**Data collection:** AI technology used. Your messages and voice recordings are sent to your own T3 Code server, where your AI coding agent processes them.
+**Data collection:** AI technology used. Your messages and voice recordings are sent to your own T3 Code server, where your AI coding agent processes them. With Read aloud on, reply text is sent to that server to make the voice.
 
 **Connections:** Traffic to a paired T3 Connect address passes through the managed tunnel.
 
-## Release notes (1.0.0)
+## Release notes (1.1.0)
 
-First public release. Follow your T3 Code threads, answer questions and approvals, and send voice replies from your glasses. Swipe a dashboard of your machines, check usage limits, pin or settle threads, and send the next message T3 suggests. Try the demo with no server.
+Hear replies: turn on Read aloud under Voice, and your phone reads replies through Bluetooth headphones or the car while the glasses light up each line. Auto-read can read new replies as threads finish. Voice messages can now run up to 10 minutes (3 by default), under Voice → Longest message.
 
 ## Reviewer notes
 
@@ -70,4 +71,5 @@ No server is needed to review. On the first screen, tap ("Tap to try the demo").
 
 - Controls: swipe to move, tap to open or choose, hold to record, tap then hold for the menu, double tap to go back. Double tap on the first page opens the system exit dialog. So does a double tap on the setup and offline screens.
 - Network: people run T3 Code on their own computers, so each has a different address. Tailscale addresses end in ts.net and T3 Connect addresses end in t3coderelay.com, which is why the whitelist has a wildcard for each. The app only contacts addresses the user pairs. We run no server.
+- Read aloud (off by default, under Voice on the phone) needs a paired T3 server to make the voice, so in the demo it only shows a note and plays no sound.
 - The phone page has one outside link, to the project on GitHub, under Help. It opens in the browser only when tapped, and the app never requests it.
