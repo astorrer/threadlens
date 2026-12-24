@@ -7,6 +7,8 @@ export const KEEP_MS = 60 * 60 * 1000
 export const MAX_ENTRIES = 5
 /** And at most this much audio in all, so long replies cannot fill the phone. */
 export const MAX_BYTES = 50 * 1024 * 1024
+/** How long a lookup waits for the store: some web views' IndexedDB never answers, and reading aloud must not wait on it. */
+export const STORE_MS = 1500
 
 /** What a speech was made with. */
 export type MadeWith = Pick<CachedSpeech, 'model' | 'voice' | 'rate'>
@@ -125,7 +127,9 @@ export class SpeechCache {
    */
   async lookup(key: string, current?: () => Promise<MadeWith | null>): Promise<SpeechAudio | null> {
     try {
-      const found = await this.find(key)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), STORE_MS) })
+      const found = await Promise.race([this.find(key), late]).finally(() => clearTimeout(timer))
       if (!found) return null
       const { entry, offset } = found
       const now = await current?.()

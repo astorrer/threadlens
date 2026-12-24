@@ -478,6 +478,24 @@ describe('reading aloud', () => {
     vi.unstubAllGlobals()
   })
 
+  it('a download that stalls is not joined for ever: asked again later, T3 makes it anew', async () => {
+    const { machine, requests } = speaking()
+    vi.stubGlobal('MediaSource', class extends EventTarget { static isTypeSupported() { return true } })
+    // Answers, then never sends another byte.
+    vi.stubGlobal('XMLHttpRequest', class { status = 200; responseText = ''; open() {} overrideMimeType() {} send() {} abort() {} })
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:live')
+    const made = () => requests.filter(r => r.path === '/local/stream').length
+    try {
+      ;(await machine.speech('Stalled', on)).release!()
+      await settle(5 * 60_000)
+      ;(await machine.speech('Stalled', on)).release!()
+      expect(made()).toBe(2)
+    } finally {
+      create.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('says so when T3 does not answer and nothing is kept', async () => {
     const { server, machine } = setup()
     server.fetch.mockReturnValue(new Promise(() => {}))

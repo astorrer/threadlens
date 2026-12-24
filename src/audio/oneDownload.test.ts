@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { oneDownload } from './oneDownload'
+import { oneDownload, STALL_MS } from './oneDownload'
 
 class FakeBuffer extends EventTarget {
   updating = false
@@ -152,6 +152,22 @@ describe('oneDownload', () => {
     xhr.arrive(1)
     download.abort()
     expect(xhr.abort).toHaveBeenCalledOnce()
+    expect(await download.whole).toBeNull()
+  })
+
+  it('a download that stops arriving ends as broken, so asking again makes it anew', async () => {
+    const { download, media, xhr } = start()
+    media.open()
+    xhr.arrive(1)
+    media.buffer.taken()
+    vi.advanceTimersByTime(STALL_MS - 1)
+    xhr.arrive(2)
+    vi.advanceTimersByTime(STALL_MS - 1)
+    expect(xhr.abort).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(xhr.abort).toHaveBeenCalledOnce()
+    media.buffer.taken()
+    expect(media.end).toEqual(['network'])
     expect(await download.whole).toBeNull()
   })
 })

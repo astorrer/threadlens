@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KEEP_MS, MAX_BYTES, MAX_ENTRIES, MemoryStore, SpeechCache, speechKey } from './speechCache'
+import { IdbStore, KEEP_MS, MAX_BYTES, MAX_ENTRIES, MemoryStore, SpeechCache, speechKey, STORE_MS } from './speechCache'
 
 const words = [{ start: 0, end: 5, startSeconds: 0, endSeconds: 0.4 }, { start: 6, end: 11, startSeconds: 0.5, endSeconds: 0.9 }]
 const made = { model: 'm', voice: 'v', rate: 1 }
@@ -113,5 +113,78 @@ describe('SpeechCache', () => {
     const store = new MemoryStore()
     store.all = async () => { throw new Error('closed') }
     await expect(new SpeechCache(store).clear()).resolves.toBeUndefined()
+  })
+
+  it('a store that never answers (a stuck IndexedDB) does not hold up reading aloud', async () => {
+    const store = new MemoryStore()
+    const never = () => new Promise<never>(() => {})
+    store.get = never
+    store.keys = never
+    vi.useFakeTimers()
+    try {
+      const lookup = new SpeechCache(store).lookup(key('hello'))
+      await vi.advanceTimersByTimeAsync(STORE_MS)
+      await expect(lookup).resolves.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+/** Just enough of IndexedDB to run IdbStore: one object store keyed by `key`, answered asynchronously. */
+function fakeIdb(fail = false): IDBFactory {
+  const rows = new Map<string, unknown>()
+  const answer = <T>(value: () => T) => {
+    const r = {} as { result?: T; error?: unknown; onsuccess?: () => void; onerror?: () => void }
+    setTimeout(() => {
+      try { r.result = value(); r.onsuccess?.() } catch (error) { r.error = error; r.onerror?.() }
+    })
+    return r
+  }
+  const store = {
+    get: (k: string) => answer(() => rows.get(k)),
+    put: (v: { key: string }) => answer(() => { rows.set(v.key, v) }),
+    getAll: () => answer(() => [...rows.values()]),
+    getAllKeys: () => answer(() => [...rows.keys()]),
+    delete: (k: string) => answer(() => { rows.delete(k) }),
+  }
+  const db = { transaction: () => ({ objectStore: () => store }), createObjectStore: () => store }
+  return {
+    open: () => {
+      const r = answer(() => { if (fail) throw new DOMException('no', 'InvalidStateError'); return db }) as { result?: unknown; onupgradeneeded?: () => void }
+      return r
+    },
+  } as unknown as IDBFactory
+}
+
+describe('IdbStore', () => {
+  it('keeps, finds, prunes and clears replies', async () => {
+    let now = 1000
+    const cache = new SpeechCache(new IdbStore(fakeIdb()), () => now)
+    for (let i = 0; i <= MAX_ENTRIES; i++) { expect(await cache.save(key(`r${i}`), timed, made)).toBe(true); now++ }
+    expect(await cache.lookup(key('r0'))).toBeNull()
+    expect((await cache.lookup(key(`r${MAX_ENTRIES}`)))?.url).toBe('blob:kept')
+    // From further on: the end of a kept reply, found by its word timings.
+    await cache.save(key('hello world'), timed, made)
+    expect((await cache.lookup(key('world')))?.from).toBe(0.5)
+    await cache.clear()
+    expect(await cache.lookup(key(`r${MAX_ENTRIES}`))).toBeNull()
+  })
+
+  it('a database that will not open (private mode, an old web view) is an empty cache, not an error', async () => {
+    const cache = new SpeechCache(new IdbStore(fakeIdb(true)))
+    await expect(cache.prune()).resolves.toBeUndefined()
+    expect(await cache.save(key('x'), timed, made)).toBe(false)
+    expect(await cache.lookup(key('x'))).toBeNull()
+    await expect(cache.clear()).resolves.toBeUndefined()
+  })
+
+  it('falls back to memory where opening IndexedDB throws, and the app still starts', async () => {
+    vi.resetModules()
+    vi.stubGlobal('indexedDB', { open: () => { throw new DOMException('denied', 'SecurityError') } })
+    const fresh = await import('./speechCache')
+    const cache = fresh.speechCache()
+    expect(await cache.save(key('mem'), timed, made)).toBe(true)
+    expect((await cache.lookup(key('mem')))?.url).toBe('blob:kept')
   })
 })

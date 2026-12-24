@@ -1,6 +1,8 @@
 const MP3 = 'audio/mpeg'
 /** How long to wait before giving the player more, when its buffer is full. */
 const FULL_RETRY_MS = 5000
+/** A download that sends nothing for this long (as long as fetchAudio waits) has stalled: it ends as broken, so it is not joined for ever. */
+export const STALL_MS = 60_000
 
 /** Audio that plays while it downloads. Stopping the player leaves the download going. */
 export interface OneDownload {
@@ -36,7 +38,13 @@ export function oneDownload(source: string): OneDownload | null {
   const whole = new Promise<Blob | null>(resolve => { arrived = resolve })
 
   const feedAll = () => { for (const feed of players) feed() }
+  let stall: ReturnType<typeof setTimeout> | undefined
+  const watch = () => {
+    clearTimeout(stall)
+    stall = setTimeout(() => { xhr.abort(); finish('broken') }, STALL_MS)
+  }
   const take = () => {
+    watch()
     if (xhr.status !== 200 || xhr.responseText.length <= read) return
     parts.push(bytesOf(xhr.responseText.slice(read)))
     read = xhr.responseText.length
@@ -44,6 +52,7 @@ export function oneDownload(source: string): OneDownload | null {
   }
   const finish = (how: 'whole' | 'broken') => {
     if (state !== 'coming') return
+    clearTimeout(stall)
     state = how
     arrived(how === 'whole' ? new Blob(parts, { type: MP3 }) : null)
     feedAll()
@@ -54,6 +63,7 @@ export function oneDownload(source: string): OneDownload | null {
   xhr.onload = () => { take(); finish(read ? 'whole' : 'broken') }
   xhr.onerror = () => finish('broken')
   xhr.send()
+  watch()
 
   const play = () => {
     const media = new MediaSource()
