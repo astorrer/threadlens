@@ -7,8 +7,9 @@ Copyright (c) 2026 Raj Sharma. See LICENSE for permission and warranty terms.
 Aaron Storrer (astorrer) — pairing safeguards, machine and project selection,
 connection handling and Thread Lens integration. Upstream PRs 3 and 4.
 Kelvin Jardin (KelvinJardin) — project picker idea, transcription, Dashboard
-widget, machine toggles, page scrolling and pinning. Upstream PRs 2 and 6–9,
-KelvinJardin/t3-g2 commit b8c9182.
+widget, machine toggles, page scrolling, pinning, reading replies aloud and
+the longest voice message setting. Upstream PRs 2 and 6–9, KelvinJardin/t3-g2
+commits b8c9182, b5a3444, 5630aa9, 485a7f9, 9d0a14a, 027647c and 4836d5a.
 Seth Rose (TheSethRose) — settle, undo, snooze and stop actions and tests.
 TheSethRose/t3-g2 commit d672e1a.
 Faded (h3cz) — voice countdown cancellation, captured destinations and tests.
