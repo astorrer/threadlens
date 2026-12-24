@@ -61,9 +61,9 @@ An independent client; not affiliated with T3 Tools or Even Realities.
 
 **Connections:** Traffic to a paired T3 Connect address passes through the managed tunnel.
 
-## Release notes (1.1.0)
+## Release notes (1.1.1)
 
-Hear replies: turn on Read aloud under Voice, and your phone reads replies through Bluetooth headphones or the car while the glasses light up each line. Auto-read can read new replies as threads finish. Voice messages can now run up to 10 minutes (3 by default), under Voice → Longest message.
+Hear replies: turn on Read aloud under Voice, and your phone reads replies through Bluetooth headphones or the car while the glasses light up each line. Auto-read can read new replies as threads finish. Voice messages can now run up to 10 minutes (3 by default), under Voice → Longest message. Finished threads now open every time.
 
 ## Reviewer notes
 
