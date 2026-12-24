@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from 'even-toolkit/web/button'
 import { ListItem } from 'even-toolkit/web/list-item'
 import { StatusDot } from 'even-toolkit/web/status-dot'
@@ -6,8 +6,57 @@ import { IcGuideChevronSmallDrillDown } from 'even-toolkit/web/icons/svg-icons'
 import { CANDIDATE_ORIGINS } from '../../config'
 import type { ConnectOffer, Fleet, FleetState, FoundMachine } from '../../fleet'
 import type { DiagStep } from '../../t3/diagnose'
+import { newThreadFor, RUNTIME_MODES, type RuntimeMode } from '../../settings'
 import { DEMO_ID } from '../../t3/demo'
-import { ConfirmSheet, Diagnostics, PairForm, Section, ToggleRow } from '../ui'
+import { SCRATCH } from '../../t3/launch'
+import type { ServerConfig } from '../../t3/serverConfig'
+import { ConfirmSheet, Diagnostics, PairForm, Row, Section, Select, ToggleRow } from '../ui'
+
+/** What a new thread started from the glasses on this machine begins with. */
+function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: FleetState; machineId: string }) {
+  const machine = fleet.machine(machineId)
+  const s = newThreadFor(state.settings, machineId)
+  const [config, setConfig] = useState<ServerConfig | null>(null)
+  const [configError, setConfigError] = useState('')
+  useEffect(() => {
+    setConfig(null)
+    setConfigError('')
+    if (!machine) return
+    let live = true
+    machine.config().then(c => live && setConfig(c), e => live && setConfigError(e instanceof Error ? e.message : String(e)))
+    return () => { live = false }
+  }, [machine])
+  const modelOptions = useMemo(() => [
+    { value: '', label: config?.defaultModel ? `Default (${config.defaultModel.model})` : 'Server default' },
+    ...(config?.models ?? []).map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `${m.name} · ${m.provider}` })),
+  ], [config])
+  if (!machine) return null
+  const projectOptions = [{ value: SCRATCH, label: 'No project' }, ...machine.projects().map(p => ({ value: p.id, label: p.title }))]
+  const readOnly = state.machines.some(m => m.id === machineId && !m.canOperate)
+  return (
+    <>
+      <div className="px-4 pt-3 text-[13px] text-text-dim">New threads from the glasses</div>
+      <Row label="Project">
+        <Select title="Project" value={s.projectId} options={projectOptions} onValueChange={projectId => void fleet.updateNewThread(machineId, { projectId })} />
+      </Row>
+      <Row label="Model" hint={configError ? `Couldn't load models: ${configError}` : undefined}>
+        <Select title="Model"
+          value={s.model ? `${s.instanceId}\u0000${s.model}` : ''}
+          options={modelOptions}
+          disabled={!config}
+          onValueChange={value => {
+            const [instanceId = '', model = ''] = value.split('\u0000')
+            void fleet.updateNewThread(machineId, { instanceId, model })
+          }}
+        />
+      </Row>
+      <Row label="Permissions">
+        <Select title="Permissions" value={s.runtimeMode} options={RUNTIME_MODES} onValueChange={runtimeMode => void fleet.updateNewThread(machineId, { runtimeMode: runtimeMode as RuntimeMode })} />
+      </Row>
+      {readOnly && <div className="px-4 py-3 text-[13px] text-negative">This machine is paired read-only, so the glasses can watch but not send. Pair it again with operate access.</div>}
+    </>
+  )
+}
 
 /** Paired machines, ones found nearby, and adding more. */
 export function MachinesTab({ fleet, state }: { fleet: Fleet; state: FleetState }) {
@@ -42,6 +91,13 @@ export function MachinesTab({ fleet, state }: { fleet: Fleet; state: FleetState 
 
   return (
     <>
+      {state.machines.length > 1 && (
+        <Section label="New threads" note="Where a thread you start from the glasses goes. You can also switch machine there, before you speak. Each machine’s project, model and permissions are in its card below.">
+          <Row label="Start on">
+            <Select title="Start on" value={fleet.defaultMachine?.id ?? ''} options={state.machines.map(m => ({ value: m.id, label: m.label }))} onValueChange={id => void fleet.setDefaultMachine(id)} />
+          </Row>
+        </Section>
+      )}
       <Section
         label={state.machines.length + state.offMachines.length > 0 ? 'Paired with this phone' : 'Connect a machine'}
         note={state.machines.length + state.offMachines.length > 0
@@ -65,6 +121,7 @@ export function MachinesTab({ fleet, state }: { fleet: Fleet; state: FleetState 
             {expanded === m.id && (
               <div>
                 {m.id !== DEMO_ID && <ToggleRow label="Use this machine" hint={m.host} checked={!m.off} onChange={on => void fleet.setMachineOn(m.id, on)} />}
+                {!m.off && <NewThreadDefaults fleet={fleet} state={state} machineId={m.id} />}
                 {!m.off && diag[m.id] && <Diagnostics steps={diag[m.id]} />}
                 <div className="flex justify-end gap-2 px-4 py-3">
                   <Button size="sm" variant="danger" onClick={() => setRemoving(m)}>Remove</Button>

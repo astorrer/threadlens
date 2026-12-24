@@ -16,8 +16,9 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 1.1.5
+## What’s new in 1.1.6
 
+- **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
 - **Read aloud is set per machine.** With several machines paired, pick one under **Settings for**: on or off, the voice, speed, skip code and auto-read are that machine’s own, and a thread is read with the settings of the machine it is on. Picking a voice no longer jumps back to the first one.
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.

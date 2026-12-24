@@ -12,7 +12,7 @@ import { Recorder } from '../audio/recorder'
 import { AUDIO_PROBLEM_TEXT, audioProblem, durationMs, peak, pcm16ToWav } from '../audio/wav'
 import type { Fleet, FleetState } from '../fleet'
 import { currentStep, emptyLive, type PendingRequest, type ThreadLive } from '../t3/activity'
-import { fitNote, isThreadPage, pagePrompt, PAGES, readAloudFor, spokenText, threadPageId, voiceText, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from '../settings'
+import { fitNote, isThreadPage, newThreadFor, pagePrompt, PAGES, readAloudFor, spokenText, threadPageId, voiceText, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from '../settings'
 import { isMissing, RESET_TEXT, type Insights } from '../t3/insights'
 import { families, limitWarnings, visibleLimits, type LimitAccount } from '../t3/limits'
 import { VOICE_ANSWER } from '../t3/send'
@@ -1422,7 +1422,7 @@ export class GlassesController {
     this.composeField = this.fleet.state.machines.length > 1 ? 'machine' : 'project'
     await this.renderCompose()
     const machine = this.fleet.defaultMachine
-    if (machine && !this.fleet.state.settings.model) {
+    if (machine && !newThreadFor(this.fleet.state.settings, machine.id).model) {
       const config = await machine.config().catch(() => null)
       this.composeModel = config?.defaultModel?.model ?? ''
       if (this.screen === 'compose') await this.renderCompose()
@@ -1438,7 +1438,7 @@ export class GlassesController {
     this.composeModel = ''
     await this.renderCompose()
     const machine = this.fleet.defaultMachine
-    if (machine && !this.fleet.state.settings.model) {
+    if (machine && !newThreadFor(this.fleet.state.settings, machine.id).model) {
       const config = await machine.config().catch(() => null)
       if (this.fleet.defaultMachine !== machine) return
       this.composeModel = config?.defaultModel?.model ?? ''
@@ -1450,14 +1450,16 @@ export class GlassesController {
   private async cycleComposeProject(step: number) {
     const ids = [SCRATCH, ...(this.fleet.defaultMachine?.projects() ?? []).map(p => p.id)]
     if (ids.length < 2) return
-    const at = Math.max(0, ids.indexOf(this.composeProjectId(this.fleet.defaultMachine)))
-    await this.fleet.updateSettings({ projectId: ids[(at + step + ids.length) % ids.length] })
+    const machine = this.fleet.defaultMachine
+    if (!machine) return
+    const at = Math.max(0, ids.indexOf(this.composeProjectId(machine)))
+    await this.fleet.updateNewThread(machine.id, { projectId: ids[(at + step + ids.length) % ids.length] })
     if (this.screen === 'compose') await this.renderCompose()
   }
 
   /** The chosen project lives on one machine. On a machine that doesn't have it, start the thread with no project. */
   private composeProjectId(machine: Machine | undefined) {
-    const id = this.fleet.state.settings.projectId
+    const id = newThreadFor(this.fleet.state.settings, machine?.id).projectId
     if (id === SCRATCH || !machine) return id
     const projects = machine.projects()
     return projects.length && !projects.some(p => p.id === id) ? SCRATCH : id
@@ -1467,7 +1469,7 @@ export class GlassesController {
     // While a message recorded here waits or sends, show where it will go, not what the phone has changed to.
     const queued = this.queued?.kind === 'new' && this.queued.session === this.composeSession ? this.queued : undefined
     const machine = queued ? this.fleet.machine(queued.machineId) : this.fleet.defaultMachine
-    const settings = queued?.settings ?? this.fleet.state.settings
+    const settings = queued?.settings ?? newThreadFor(this.fleet.state.settings, machine?.id)
     const projectId = queued?.settings.projectId ?? this.composeProjectId(machine)
     const project = projectId === SCRATCH ? 'No project' : machine?.projects().find(p => p.id === projectId)?.title ?? 'Project'
     const multi = this.fleet.state.machines.length > 1
@@ -2073,7 +2075,7 @@ export class GlassesController {
   private voiceTarget(): VoiceTarget | null {
     if (this.screen === 'compose') {
       const machine = this.fleet.defaultMachine
-      const settings = { ...this.fleet.state.settings, projectId: this.composeProjectId(machine) }
+      const settings = { ...newThreadFor(this.fleet.state.settings, machine?.id), projectId: this.composeProjectId(machine) }
       const project = !machine || settings.projectId === SCRATCH ? '' : machine.projects().find(p => p.id === settings.projectId)?.title ?? ''
       return {
         kind: 'new', machineId: machine?.id, forPage: this.composeKind === 'page', updates: this.composeUpdates,

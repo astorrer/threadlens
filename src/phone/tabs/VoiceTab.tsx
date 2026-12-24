@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from 'even-toolkit/web/button'
 import { Input } from 'even-toolkit/web/input'
 import { SEND_DELAYS } from '../../audio/hold'
@@ -6,13 +6,11 @@ import { speechCache } from '../../audio/speechCache'
 import { RECORD_LIMITS } from '../../config'
 import type { Fleet, FleetState } from '../../fleet'
 import {
-  AUTO_READ_SCOPES, DEFAULT_QUICK_REPLIES, DEFAULT_SETTINGS, MAX_QUICK_REPLIES, MAX_QUICK_REPLY, READ_ALOUD_PROVIDERS, READ_ALOUD_SPEEDS, readAloudFor, REPLY_FIT, RUNTIME_MODES,
-  type AutoReadScope, type ReadAloudProvider, type ReadAloudSettings, type RuntimeMode,
+  AUTO_READ_SCOPES, DEFAULT_QUICK_REPLIES, DEFAULT_SETTINGS, MAX_QUICK_REPLIES, MAX_QUICK_REPLY, READ_ALOUD_PROVIDERS, READ_ALOUD_SPEEDS, readAloudFor, REPLY_FIT,
+  type AutoReadScope, type ReadAloudProvider, type ReadAloudSettings,
 } from '../../settings'
 import { chooseSpeech, isInstalled, type SpeechCatalog } from '../../t3/readAloud'
 import { useSpeaker } from '../SoundBar'
-import { SCRATCH } from '../../t3/launch'
-import type { ServerConfig } from '../../t3/serverConfig'
 import { GrowingTextarea, ResetButton, Row, Section, Select, ToggleRow } from '../ui'
 
 const SAMPLE = 'This is how replies from your T3 threads will sound.'
@@ -151,12 +149,9 @@ function QuickReplies({ fleet, saved }: { fleet: Fleet; saved: string[] }) {
   )
 }
 
-/** Talking to threads: how voice messages go out, the canned replies, and what new threads start with. */
+/** Talking to threads: how voice messages go out, replies read aloud, and the canned replies. */
 export function VoiceTab({ fleet, state }: { fleet: Fleet; state: FleetState }) {
   const s = state.settings
-  const machine = fleet.defaultMachine
-  const multi = state.machines.length > 1
-  const readOnly = state.machines.find(m => m.id === machine?.id && !m.canOperate)
 
   const [voice, setVoice] = useState(s.voicePrompt)
   useEffect(() => setVoice(s.voicePrompt), [s.voicePrompt])
@@ -175,25 +170,6 @@ export function VoiceTab({ fleet, state }: { fleet: Fleet; state: FleetState }) 
   }, [fleet, note, s.voiceNote])
   const fit = REPLY_FIT[s.density]
 
-  const [config, setConfig] = useState<ServerConfig | null>(null)
-  const [configError, setConfigError] = useState('')
-  useEffect(() => {
-    setConfig(null)
-    setConfigError('')
-    if (!machine) return
-    let live = true
-    machine.config().then(c => live && setConfig(c), e => live && setConfigError(e instanceof Error ? e.message : String(e)))
-    return () => { live = false }
-  }, [machine])
-
-  const projectOptions = [
-    { value: SCRATCH, label: 'No project' },
-    ...(machine?.projects() ?? []).map(p => ({ value: p.id, label: p.title })),
-  ]
-  const modelOptions = useMemo(() => [
-    { value: '', label: config?.defaultModel ? `Default (${config.defaultModel.model})` : 'Server default' },
-    ...(config?.models ?? []).map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `${m.name} · ${m.provider}` })),
-  ], [config])
 
   return (
     <>
@@ -244,33 +220,6 @@ export function VoiceTab({ fleet, state }: { fleet: Fleet; state: FleetState }) 
         </div>
       </Section>
 
-      {machine && (
-        <Section label="New threads from the glasses">
-          {multi && (
-            <Row label="Machine">
-              <Select title="Machine" value={machine.id} options={state.machines.map(m => ({ value: m.id, label: m.label }))} onValueChange={id => void fleet.setDefaultMachine(id)} />
-            </Row>
-          )}
-          <Row label="Project">
-            <Select title="Project" value={s.projectId} options={projectOptions} onValueChange={projectId => void fleet.updateSettings({ projectId })} />
-          </Row>
-          <Row label="Model" hint={configError ? `Couldn't load models: ${configError}` : undefined}>
-            <Select title="Model"
-              value={s.model ? `${s.instanceId}\u0000${s.model}` : ''}
-              options={modelOptions}
-              disabled={!config}
-              onValueChange={value => {
-                const [instanceId = '', model = ''] = value.split('\u0000')
-                void fleet.updateSettings({ instanceId, model })
-              }}
-            />
-          </Row>
-          <Row label="Permissions">
-            <Select title="Permissions" value={s.runtimeMode} options={RUNTIME_MODES} onValueChange={runtimeMode => void fleet.updateSettings({ runtimeMode: runtimeMode as RuntimeMode })} />
-          </Row>
-          {readOnly && <div className="bg-surface px-4 py-3 text-[13px] text-negative">This machine is paired read-only, so the glasses can watch but not send. Pair it again with operate access.</div>}
-        </Section>
-      )}
     </>
   )
 }

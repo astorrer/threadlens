@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Fleet } from './fleet'
+import { DEFAULT_SETTINGS, newThreadFor, normalizeSettings } from './settings'
 import type { Store } from './t3/session'
 
 const memory = (): Store => {
@@ -83,5 +84,19 @@ describe('Fleet.updateReadAloud', () => {
     expect(fleet.readsAloud).toBe(true)
     await fleet.updateReadAloud('demo', { speed: 1.5 })
     expect(fleet.state.settings.readAloudByMachine.demo).toMatchObject({ voice: 'bm_george', speed: 1.5 })
+  })
+})
+
+describe('Fleet.updateNewThread', () => {
+  it('keeps each machine its own project, model and permissions', async () => {
+    const fleet = new Fleet(net, memory(), 'test')
+    await fleet.init()
+    await fleet.updateSettings({ projectId: 'shared', runtimeMode: 'auto' })
+    await fleet.updateNewThread('zen', { projectId: 'firmware' })
+    expect(fleet.state.settings.newThreadByMachine.zen).toEqual({ projectId: 'firmware', instanceId: '', model: '', runtimeMode: 'auto' })
+    expect(newThreadFor(fleet.state.settings, 'zen')).toMatchObject({ projectId: 'firmware', runtimeMode: 'auto' })
+    expect(newThreadFor(fleet.state.settings, 'mac')).toMatchObject({ projectId: 'shared' })
+    expect(normalizeSettings(JSON.parse(JSON.stringify(fleet.state.settings))).newThreadByMachine.zen.projectId).toBe('firmware')
+    expect(normalizeSettings({ newThreadByMachine: { x: { runtimeMode: 'nope', model: 3 } } }).newThreadByMachine.x).toEqual({ projectId: 'scratch', instanceId: '', model: '', runtimeMode: DEFAULT_SETTINGS.runtimeMode })
   })
 })

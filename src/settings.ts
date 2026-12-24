@@ -52,6 +52,20 @@ export interface NewThreadSettings {
   readAloudByMachine: Record<string, ReadAloudSettings>
   /** The machine whose read-aloud setup the Voice tab shows; empty for the default machine. */
   readAloudMachine: string
+  /**
+   * Each machine's own defaults for new threads, by machine id: projects and models belong to a machine.
+   * The top-level project, model and permissions are for machines without their own.
+   */
+  newThreadByMachine: Record<string, NewThreadDefaults>
+}
+
+/** What a new thread on one machine starts with. */
+export type NewThreadDefaults = Pick<NewThreadSettings, 'projectId' | 'instanceId' | 'model' | 'runtimeMode'>
+
+/** The settings a new thread on this machine starts with: its own defaults, or the shared ones. */
+export function newThreadFor(settings: NewThreadSettings, machineId: string | undefined): NewThreadSettings {
+  const own = machineId ? settings.newThreadByMachine[machineId] : undefined
+  return own ? { ...settings, ...own } : settings
 }
 
 export type ReadAloudProvider = 'local' | 'xai' | 'openrouter' | 'elevenlabs'
@@ -287,6 +301,7 @@ export const DEFAULT_SETTINGS: NewThreadSettings = {
   readAloud: DEFAULT_READ_ALOUD,
   readAloudByMachine: {},
   readAloudMachine: '',
+  newThreadByMachine: {},
 }
 
 const KEY = 't3g2.settings'
@@ -325,6 +340,17 @@ export function normalizeSettings(raw: unknown): NewThreadSettings {
     // Saved by 1.1.4 inside readAloud.
     readAloudMachine: typeof o.readAloudMachine === 'string' ? o.readAloudMachine.slice(0, 200)
       : typeof (o.readAloud as { machineId?: unknown } | undefined)?.machineId === 'string' ? (o.readAloud as { machineId: string }).machineId.slice(0, 200) : '',
+    newThreadByMachine: Object.fromEntries(Object.entries(o.newThreadByMachine && typeof o.newThreadByMachine === 'object' ? o.newThreadByMachine : {})
+      .slice(0, 20).map(([id, raw]) => {
+        const n = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+        const own: NewThreadDefaults = {
+          projectId: text(n.projectId, DEFAULT_SETTINGS.projectId) || DEFAULT_SETTINGS.projectId,
+          instanceId: text(n.instanceId, ''),
+          model: text(n.model, ''),
+          runtimeMode: isRuntime(n.runtimeMode) ? n.runtimeMode : DEFAULT_SETTINGS.runtimeMode,
+        }
+        return [id.slice(0, 200), own]
+      })),
   }
 }
 

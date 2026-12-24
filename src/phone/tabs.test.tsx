@@ -7,7 +7,7 @@ import { speaker } from '../audio/speaker'
 import { speechCache } from '../audio/speechCache'
 import { Fleet } from '../fleet'
 import type { Net } from '../net'
-import { DEFAULT_SETTINGS, readAloudFor } from '../settings'
+import { DEFAULT_SETTINGS, newThreadFor, readAloudFor } from '../settings'
 import { App } from './App'
 
 function memoryStore(): ConstructorParameters<typeof Fleet>[1] {
@@ -78,12 +78,10 @@ describe('Voice', () => {
     await saved(() => expect(fleet.state.settings).toMatchObject({ voiceNote: 'Be brief', voicePrompt: 'Use whisper' }))
   })
 
-  it('sets what new threads start with, from what the machine offers', async () => {
+  it('leaves new-thread defaults to the Machines tab', async () => {
     await openTab('Voice')
-    await screen.findByText('Default (demo-model)')
-    await choose('Project', 'storefront')
-    await choose('Model', 'Demo model · Demo')
-    await saved(() => expect(fleet.state.settings).toMatchObject({ projectId: 'web', instanceId: 'demo', model: 'demo-model' }))
+    expect(screen.queryByText('New threads from the glasses')).toBeNull()
+    expect(screen.queryByText('Permissions')).toBeNull()
   })
 })
 
@@ -255,6 +253,18 @@ describe('Display', () => {
 })
 
 describe('Machines', () => {
+  it('sets what new threads on a machine start with, from what it offers', async () => {
+    await openTab('Machines')
+    fireEvent.click(screen.getByRole('button', { name: /Demo/ }))
+    await screen.findByText('Default (demo-model)')
+    await choose('Project', 'storefront')
+    await choose('Model', 'Demo model · Demo')
+    await choose('Permissions', 'Ask before every action')
+    await saved(() => expect(newThreadFor(fleet.state.settings, 'demo')).toMatchObject({ projectId: 'web', instanceId: 'demo', model: 'demo-model' }))
+    expect(fleet.state.settings.newThreadByMachine.demo.runtimeMode).not.toBe(DEFAULT_SETTINGS.runtimeMode)
+    expect(fleet.state.settings.projectId).toBe(DEFAULT_SETTINGS.projectId)
+  })
+
   /** The real client against a pretend T3 server, starting unpaired. */
   async function unpaired() {
     const server = t3Server()

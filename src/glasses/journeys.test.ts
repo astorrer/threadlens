@@ -6,7 +6,7 @@ import { speech } from '../../test/t3Server'
 import { speaker } from '../audio/speaker'
 import { Fleet } from '../fleet'
 import type { Net } from '../net'
-import { DEFAULT_SETTINGS, readAloudFor, type NewThreadSettings, type ReadAloudSettings } from '../settings'
+import { DEFAULT_SETTINGS, newThreadFor, readAloudFor, type NewThreadSettings, type ReadAloudSettings } from '../settings'
 import { GlassesController } from './controller'
 
 /**
@@ -640,7 +640,7 @@ describe('talking', () => {
     const launch = vi.spyOn(g.demo(), 'launch')
     await g.tap()
     await g.down()
-    const project = g.fleet.state.settings.projectId
+    const project = newThreadFor(g.fleet.state.settings, 'demo').projectId
     expect(project).not.toBe('scratch')
     await g.press()
     await g.speak()
