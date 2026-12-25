@@ -36,6 +36,15 @@ interface MachineConfig { label: string; origin: string; token: string }
 
 const SHELL_EVERY_MS = 30_000
 const INSIGHTS_EVERY_MS = 5 * 60_000
+/** How long one machine's read, or one reply read for a summary, may take before this round gives up on it. */
+const READ_TIMEOUT_MS = 15_000
+
+/** Waits for `work`, but no longer than `ms`: true if it finished in time. */
+function within(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), ms) })
+  return Promise.race([work.then(() => true, () => true), late]).finally(() => clearTimeout(timer))
+}
 
 const net: Net = { fetch: globalThis.fetch.bind(globalThis), WebSocket: globalThis.WebSocket, inEven: false }
 
@@ -119,6 +128,14 @@ class Watched {
     }
   }
 
+  /** This round's read of the machine. One that stalls counts as offline, so the other machines go on. */
+  async refreshWithin(ms = READ_TIMEOUT_MS) {
+    // The stalled read is left to fail on its own; the next round starts a fresh one.
+    if (await within(this.refresh(), ms)) return
+    this.online = false
+    console.error(`${this.config.label}: no answer in ${ms / 1000} s`)
+  }
+
   /** Reads what each asking thread is waiting on, once per change of that thread. */
   private async readWaiting() {
     const asking = this.threads.filter(needsYou)
@@ -194,13 +211,14 @@ export function main() {
     if (refreshing) return // a slow machine must not pile up overlapping reads
     refreshing = true
     try {
-      await Promise.all(machines.map(m => m.refresh()))
+      await Promise.all(machines.map(m => m.refreshWithin()))
       build()
       // Runs that just ended: read their reply, for phones that want a summary in the pop-up.
       const byId = new Map(machines.map(m => [m.id, m]))
-      await Promise.all(notifier.needSummary().map(async e => {
+      // A read that fails or stalls is tried again next round; the pop-up goes out without a summary after a while.
+      await Promise.all(notifier.needSummary().map(e => within((async () => {
         try { notifier.setSummary(e.id, (await byId.get(e.machineId)?.latestReply(e.threadId)) || ' ') } catch { /* next refresh */ }
-      }))
+      })(), READ_TIMEOUT_MS)))
     } catch (error) {
       console.error(`refresh: ${error instanceof Error ? error.message : error}`)
     } finally {

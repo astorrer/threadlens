@@ -72,6 +72,12 @@ interface ThreadEvent {
 /** How long a "finished" or "failed" notice waits for the glasses (for example, while they are off). */
 const EVENT_TTL_MS = 30 * 60_000
 const ACKED_MAX = 300
+/** How many accepted ids one notify POST may add; the Even app sends only a few. */
+const RECEIVED_MAX = 50
+/** How long a test notice stays on offer after its time. */
+const TEST_TTL_MS = 10 * 60_000
+/** How long a finished or failed notice waits for its summary before going out without one. */
+const SUMMARY_WAIT_MS = 2 * 60_000
 const MAX_RECIPIENTS = 20
 
 const short = (text: string, max: number) => {
@@ -97,8 +103,11 @@ export class Notifier {
   private recipients: string[] = []
   private prefs = new Map<string, NotifyPrefs>()
   private acked = new Map<string, string[]>()
-  /** When each asking thread started asking (its updatedAt then), so its notice keeps one id. */
-  private since = new Map<string, string>()
+  /**
+   * When each asking thread started asking (its updatedAt then), so its notice keeps one id.
+   * Saved with the acks, so a restart does not give a wait that was already shown a new id.
+   */
+  private since = new Map<string, { machine: string; at: string }>()
   private asks: ThreadEvent[] = []
   /** Finished and failed runs, kept for a while so glasses that were off still hear of them. */
   private done: ThreadEvent[] = []
@@ -109,7 +118,7 @@ export class Notifier {
 
   constructor(private readonly file?: string) {
     if (!file) return
-    let saved: { recipients?: unknown; prefs?: Record<string, unknown>; acked?: Record<string, unknown> }
+    let saved: { recipients?: unknown; prefs?: Record<string, unknown>; acked?: Record<string, unknown>; since?: Record<string, unknown> }
     try {
       saved = JSON.parse(readFileSync(file, 'utf8')) ?? {}
     } catch (error) {
@@ -125,6 +134,10 @@ export class Notifier {
     // What each phone already showed, so a restart does not show it again.
     for (const [id, ids] of Object.entries(saved.acked ?? {})) {
       if (Array.isArray(ids)) this.acked.set(id, ids.filter((i): i is string => typeof i === 'string').slice(-ACKED_MAX))
+    }
+    for (const [key, v] of Object.entries(saved.since ?? {})) {
+      const { machine, at } = (v ?? {}) as { machine?: unknown; at?: unknown }
+      if (typeof machine === 'string' && typeof at === 'string') this.since.set(key, { machine, at })
     }
   }
 
@@ -150,7 +163,7 @@ export class Notifier {
       const mine = <T>(map: Map<string, T>) => Object.fromEntries(this.recipients.flatMap(r => (map.has(r) ? [[r, map.get(r)]] : [])))
       // A whole new file, then a rename: a crash mid-write cannot leave half a file behind.
       const temp = `${this.file}.${process.pid}.tmp`
-      writeFileSync(temp, JSON.stringify({ recipients: this.recipients, prefs: mine(this.prefs), acked: mine(this.acked) }) + '\n', { mode: 0o600 })
+      writeFileSync(temp, JSON.stringify({ recipients: this.recipients, prefs: mine(this.prefs), acked: mine(this.acked), since: Object.fromEntries(this.since) }) + '\n', { mode: 0o600 })
       renameSync(temp, this.file)
     } catch (error) {
       console.error(`notify: cannot save ${this.file}: ${error instanceof Error ? error.message : error}`)
@@ -170,13 +183,19 @@ export class Notifier {
 
     const asking = threads.filter(needsYou)
     const keys = new Set(asking.map(keyOf))
-    for (const key of this.since.keys()) if (!keys.has(key)) this.since.delete(key)
+    // A machine not read yet (just after start) or offline keeps its waits: its threads are not known.
+    const offline = new Set(machines.filter(m => !m.online).map(m => m.id))
+    let changed = false
+    for (const [key, { machine }] of this.since) {
+      if (!keys.has(key) && !offline.has(machine)) { this.since.delete(key); changed = true }
+    }
     this.asks = asking.map(t => {
       const key = keyOf(t)
-      if (!this.since.has(key)) this.since.set(key, t.updatedAt)
-      const since = this.since.get(key)!
+      if (!this.since.has(key)) { this.since.set(key, { machine: t.machineId, at: t.updatedAt }); changed = true }
+      const since = this.since.get(key)!.at
       return { ...base(t), id: `${key}:${since}`, kind: 'ask' as const, summary: waitingOn(t), at: Date.parse(since) || now }
     }).sort((a, b) => a.at - b.at)
+    if (changed) this.save()
 
     // Runs that ended since the last look. Nothing counts on the first look after start-up.
     const before = this.statuses
@@ -226,7 +245,7 @@ export class Notifier {
   }
 
   private queueTests(items: Notifier['tests']) {
-    this.tests = [...this.tests.filter(t => t.at > Date.now() - 10 * 60_000), ...items]
+    this.tests = [...this.tests.filter(t => t.at > Date.now() - TEST_TTL_MS), ...items]
   }
 
   /** Everything this phone wants to hear about now, oldest first, as pop-ups. */
@@ -235,7 +254,9 @@ export class Notifier {
       e.kind === 'ask' ? prefs.asking
         : e.kind === 'finished' ? prefs.finishedPinned && e.pinned
           : prefs.failed === 'all' || (prefs.failed === 'pinned' && e.pinned)
-    const threads = [...this.asks, ...this.done].filter(wanted).sort((a, b) => a.at - b.at).map(e => ({ ...threadNotice(e, prefs), id: e.id }))
+    // A phone that wants a summary waits a little for the reply to be read, so it does not get (and accept) the plain line instead.
+    const ready = (e: ThreadEvent) => e.kind === 'ask' || prefs.detail !== 'summary' || Boolean(e.summary) || now - e.at >= SUMMARY_WAIT_MS
+    const threads = [...this.asks, ...this.done].filter(e => wanted(e) && ready(e)).sort((a, b) => a.at - b.at).map(e => ({ ...threadNotice(e, prefs), id: e.id }))
 
     const day = dayIn(prefs.tz, now)
     const limits = limitWarnings(usageAccounts(this.machines), prefs.limitPercent, now)
@@ -253,13 +274,21 @@ export class Notifier {
    */
   poll(recipient: string, receivedIds: unknown, now = Date.now()): Notice | null {
     if (!this.knows(recipient)) return null
-    const ids = Array.isArray(receivedIds) ? receivedIds.filter((id): id is string => typeof id === 'string') : []
+    const prefs = this.prefs.get(recipient) ?? DEFAULT_PREFS
+    this.tests = this.tests.filter(t => t.at > now - TEST_TTL_MS)
+    // Only ids of notices that are still on offer count, and only a few per POST: junk cannot push real acks out.
+    const live = new Set([...this.asks, ...this.done, ...this.tests, ...this.noticesFor(prefs, now)].map(n => n.id))
+    const ids = Array.isArray(receivedIds) ? receivedIds.filter((id): id is string => typeof id === 'string' && live.has(id)).slice(0, RECEIVED_MAX) : []
     const acked = this.acked.get(recipient) ?? []
-    const fresh = ids.filter(id => !acked.includes(id))
-    const next = [...acked, ...fresh].slice(-ACKED_MAX)
+    const fresh = [...new Set(ids)].filter(id => !acked.includes(id))
+    const next = [...acked, ...fresh]
+    // Over the cap, forget acks of notices that are gone (oldest first); a live one is never forgotten.
+    for (let extra = next.length - ACKED_MAX, i = 0; extra > 0 && i < next.length;) {
+      if (live.has(next[i])) i++
+      else { next.splice(i, 1); extra-- }
+    }
     this.acked.set(recipient, next)
     if (fresh.length) this.save()
-    const prefs = this.prefs.get(recipient) ?? DEFAULT_PREFS
     const test = this.tests.filter(t => t.at <= now).sort((a, b) => a.at - b.at).find(t => !next.includes(t.id))
     if (test) return test.make(prefs)
     if (isQuiet(prefs, now)) return null
