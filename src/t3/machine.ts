@@ -66,6 +66,11 @@ interface Watched {
 
 const FALLBACK_POLL_MS = 10_000
 const THREAD_FALLBACK_POLL_MS = 4_000
+/** An open stream that has sent nothing yet is most likely a quiet thread, but may be dead: look this often. */
+const THREAD_QUIET_POLL_MS = 30_000
+/** How long a thread may take to load before it is asked for again. Each try gets this much longer. */
+export const THREAD_LOAD_MS = 20_000
+const THREAD_LOAD_MAX_MS = 60_000
 /** Waits between tries at a thread's first load: soon at first, then every half minute. */
 export const THREAD_RETRY_MS = [2_000, 4_000, 8_000, 15_000, 30_000]
 const STREAM_GRACE_MS = 8_000
@@ -388,18 +393,30 @@ export class Machine {
     let live: ThreadLive | null = null
     let handle: StreamHandle | null = null
     let streaming = false
+    let open = false
+    let loading = false
+    let loadedAt = 0
     let poller: ReturnType<typeof setInterval> | undefined
     let retry: ReturnType<typeof setTimeout> | undefined
     const emit = (next: ThreadLive) => { live = next; if (!closed) onLive(next) }
 
-    const load = async () => {
-      const snapshot = await fetchThread(this.net, this.session, threadId)
-      if (!closed) emit(liveFromSnapshot(snapshot as never))
+    const load = async (ms = THREAD_LOAD_MS) => {
+      loading = true
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        // Even's native fetch may never answer, and may ignore an AbortSignal, so bound the wait here.
+        const snapshot = await Promise.race([
+          fetchThread(this.net, this.session, threadId),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('T3 took too long to answer.')), ms) }),
+        ])
+        loadedAt = Date.now()
+        if (!closed) emit(liveFromSnapshot(snapshot as never))
+      } finally { clearTimeout(timer); loading = false }
     }
 
     const first = async (attempt: number) => {
       try {
-        await load()
+        await load(Math.min(THREAD_LOAD_MAX_MS, THREAD_LOAD_MS * (attempt + 1)))
       } catch (error) {
         if (closed) return
         if (error instanceof AuthError) return this.rejected()
@@ -418,10 +435,14 @@ export class Machine {
         tag: 'orchestration.subscribeThread',
         payload: () => ({ threadId, afterSequence: live?.sequence ?? 0 }),
         onItem: item => { if (live) emit(applyEvent(live, item)) },
-        onState: state => { streaming = state === 'live' },
+        onOpen: () => { open = true },
+        onState: state => { streaming = state === 'live'; if (state === 'retrying') open = false },
         onAuthLost: () => this.rejected(),
       })
-      poller = setInterval(() => { if (!streaming && !closed) void load().catch(() => {}) }, THREAD_FALLBACK_POLL_MS)
+      poller = setInterval(() => {
+        if (streaming || closed || loading || (open && Date.now() - loadedAt < THREAD_QUIET_POLL_MS)) return
+        void load().catch(() => {})
+      }, THREAD_FALLBACK_POLL_MS)
     }
     void first(0)
 

@@ -67,6 +67,8 @@ async function glasses({ demo = true, settings = {} as Partial<NewThreadSettings
     tap: () => send({ textEvent: {} }),
     doubleTap: () => send({ sysEvent: { eventType: T.DOUBLE_CLICK_EVENT } }),
     event: send,
+    /** An event without the pause after it. */
+    now: (event: EvenHubEvent) => handler(event),
     down: () => send({ textEvent: { eventType: T.SCROLL_BOTTOM_EVENT } }),
     up: () => send({ textEvent: { eventType: T.SCROLL_TOP_EVENT } }),
     /** One swipe reported several times, 60 ms apart. */
@@ -1622,4 +1624,212 @@ describe('reading aloud', () => {
     for (let i = 0; i < 3; i++) await finishReading(g)
     expect(spoken()).toHaveLength(1)
   })
+})
+
+describe('glasses that miss an update', () => {
+  type Upgrade = { containerName?: string; content?: string }
+
+  it('sends a refused text again, so the screen does not stay on the old one', async () => {
+    const g = await glasses()
+    await g.open('Fix flaky checkout')
+    const before = g.text('body')
+    const draw = g.bridge.textContainerUpgrade
+    let refused = false
+    g.bridge.textContainerUpgrade = async (box: Upgrade) => {
+      if (refused || box.containerName !== 'body') return draw(box)
+      refused = true
+      return false
+    }
+    await g.up()
+    expect(refused).toBe(true)
+    await g.wait(1_000)
+    expect(g.text('body')).not.toBe(before)
+  })
+
+  it('draws the page again when a text keeps being refused', async () => {
+    const g = await glasses()
+    await g.open('Fix flaky checkout')
+    const before = g.text('body')
+    const draw = g.bridge.textContainerUpgrade
+    g.bridge.textContainerUpgrade = async (box: Upgrade) => (box.containerName === 'body' ? false : draw(box))
+    await g.up()
+    await g.wait(5_000)
+    expect(g.text('body')).not.toBe(before)
+  })
+
+  it('does not keep redrawing on an app that never says a text was shown', async () => {
+    const g = await glasses()
+    const draw = g.bridge.textContainerUpgrade
+    g.bridge.textContainerUpgrade = async (box: Upgrade) => { await draw(box); return false }
+    await g.open('Fix flaky checkout')
+    await g.up()
+    const rebuild = vi.spyOn(g.bridge, 'rebuildPageContainer')
+    await g.wait(10_000)
+    expect(rebuild).not.toHaveBeenCalled()
+  })
+
+  it('goes on drawing after a call to the glasses that never answers', async () => {
+    const g = await glasses()
+    await g.open('Fix flaky checkout')
+    const before = g.text('body')
+    const draw = g.bridge.textContainerUpgrade
+    let hung = false
+    g.bridge.textContainerUpgrade = (box: Upgrade) => {
+      if (hung || box.containerName !== 'body') return draw(box)
+      hung = true
+      return new Promise<never>(() => {})
+    }
+    await g.up()
+    await g.wait(10_000)
+    expect(hung).toBe(true)
+    expect(g.text('body')).not.toBe(before)
+  })
+
+  it('draws a page again when the first try never answers or fails', async () => {
+    const g = await glasses()
+    await g.choose('Fix flaky checkout')
+    const draw = g.bridge.rebuildPageContainer
+    const fails = [() => new Promise<never>(() => {}), async () => { throw new Error('lost') }]
+    g.bridge.rebuildPageContainer = page => (fails.shift() ?? (() => draw(page)))()
+    await g.tap()
+    expect(g.text('head')).not.toContain('Fix flaky checkout')
+    await g.wait(12_000)
+    expect(g.text('head')).toContain('Fix flaky checkout')
+    expect(g.menu()).toContain('Stop')
+  })
+})
+
+describe('a slow link to the glasses', () => {
+  it('opens the microphone without drawing the page again', async () => {
+    const g = await glasses()
+    await g.open('Fix flaky checkout')
+    const rebuild = vi.spyOn(g.bridge, 'rebuildPageContainer')
+    await g.press()
+    await g.speak()
+    expect(g.text('status')).toContain('REC')
+    expect(rebuild).not.toHaveBeenCalled()
+    // Something else takes the screen: the recording waits, and the menu offers what to do with it.
+    await g.system(T.FOREGROUND_EXIT_EVENT)
+    expect(g.menu().slice(0, 2)).toEqual(['Send recording', 'Discard recording'])
+  })
+
+  it('sends the text of every swipe before the scrollbar', async () => {
+    const g = await glasses()
+    const { threads } = g.demo() as unknown as { threads: Map<string, { messages: object[] }> }
+    const text = Array.from({ length: 12 }, (_, i) => `Line ${i}`).join('\n')
+    threads.get('d3')!.messages = [{ id: 'long', role: 'assistant', streaming: false, createdAt: new Date().toISOString(), text }]
+    await g.open('Release notes')
+    const draw = g.bridge.textContainerUpgrade
+    const sent: string[] = []
+    g.bridge.textContainerUpgrade = async box => {
+      sent.push(box.containerName!)
+      await new Promise(resolve => setTimeout(resolve, 500))
+      return draw(box)
+    }
+    const swipe = { textEvent: { eventType: T.SCROLL_TOP_EVENT } } as EvenHubEvent
+    for (let i = 0; i < 3; i++) { g.now(swipe); await g.wait(300) }
+    await g.wait(5_000)
+    expect(sent.lastIndexOf('body')).toBeLessThan(sent.indexOf('thumb'))
+    expect(sent.filter(name => name === 'thumb')).toHaveLength(1)
+  })
+})
+
+describe('a page the glasses refuse', () => {
+  /** Glasses that refuse every page `bad` says, and count the refusals. */
+  async function picky(bad: (page: { menuObject?: { menuItems?: { itemName?: string }[] }; textObject?: { content?: string }[] }) => boolean) {
+    const g = await glasses()
+    const rebuild = g.bridge.rebuildPageContainer
+    let refusals = 0
+    g.bridge.rebuildPageContainer = async page => {
+      if (bad(page as never)) { refusals++; return false }
+      return rebuild(page)
+    }
+    return { g, refusals: () => refusals }
+  }
+
+  it('is drawn without its menu, so the thread still opens and scrolls', async () => {
+    const { g, refusals } = await picky(page => !!page.menuObject)
+    await g.open('Fix flaky checkout')
+    await g.wait(6_000)
+    expect(refusals()).toBe(4) // twice for the list, twice for the thread
+    expect(g.text('body')).not.toContain('Loading')
+    expect(g.text('head')).toContain('Fix flaky checkout')
+    await g.wait(10_000)
+    expect(refusals()).toBe(4)
+  })
+
+  it('is drawn empty and then filled in when a text is what they refuse', async () => {
+    const { g, refusals } = await picky(page => !!page.textObject?.some(box => box.content?.includes('Fix flaky checkout')))
+    await g.open('Fix flaky checkout')
+    await g.wait(8_000)
+    expect(refusals()).toBe(6) // three for the list, which names it too, and three for the thread
+    expect(g.text('head')).toContain('Fix flaky checkout')
+  })
+
+  it('gets its menu back once the glasses take the whole page again', async () => {
+    let refuse = true
+    const { g, refusals } = await picky(page => refuse && !!page.menuObject)
+    await g.open('Fix flaky checkout')
+    await g.wait(6_000)
+    expect(g.menu()).toEqual([])
+    refuse = false
+    await g.wait(61_000)
+    expect(refusals()).toBe(4)
+    expect(g.menu()).toContain('Record hands-free')
+  })
+
+  it('tries the whole page again less and less often while it is still refused', async () => {
+    const { g, refusals } = await picky(page => !!page.menuObject)
+    await g.open('Fix flaky checkout')
+    await g.wait(6_000)
+    expect(refusals()).toBe(4)
+    await g.wait(61_000)
+    expect(refusals()).toBe(5) // one try after a minute, straight back to the page without its menu
+    await g.wait(61_000)
+    expect(refusals()).toBe(5) // the next waits two minutes
+    await g.wait(60_000)
+    expect(refusals()).toBe(6)
+    expect(g.text('head')).toContain('Fix flaky checkout')
+  })
+
+  it('does not try the whole page again while you hold to talk', async () => {
+    const { g, refusals } = await picky(page => !!page.menuObject)
+    await g.open('Fix flaky checkout')
+    await g.wait(6_000)
+    await g.press()
+    await g.speak()
+    await g.wait(61_000)
+    expect(refusals()).toBe(4)
+  })
+
+  it('is drawn without its pictures when they are what the glasses refuse', async () => {
+    const { g, refusals } = await picky(page => !!(page as { imageObject?: unknown[] }).imageObject?.length)
+    const picture = vi.spyOn(g.bridge, 'updateImageRawData')
+    await g.pick('Dashboard')
+    await g.wait(8_000)
+    expect(g.screen()).not.toContain('New thread')
+    const refused = refusals()
+    await g.wait(10_000)
+    expect(refusals()).toBe(refused)
+    expect(picture).not.toHaveBeenCalled()
+  })
+
+  it('keeps its menu after one refusal', async () => {
+    let left = 1
+    const { g } = await picky(() => left-- > 0)
+    await g.open('Fix flaky checkout')
+    await g.wait(4_000)
+    expect(g.menu()).toContain('Record hands-free')
+  })
+})
+
+it('goes on drawing when a picture never gets an answer', async () => {
+  const g = await glasses()
+  await g.open('Fix flaky checkout')
+  g.bridge.updateImageRawData = () => new Promise(() => {})
+  await g.doubleTap()
+  await g.wait(10_000)
+  await g.open('Release notes')
+  await g.wait(10_000)
+  expect(g.text('head')).toContain('Release notes')
 })

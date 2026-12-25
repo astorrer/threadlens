@@ -96,6 +96,15 @@ const C = {
 const MAX_TEXT_BOXES = 7
 /** Dropped first, if a page would have too many: the scrollbar, then the clock, then the dim layer. */
 const SHED_ORDER: Slot[] = ['thumb', 'bar', 'clock', 'prompt']
+/** How long one call to the glasses may take before the next one goes ahead without it. */
+const DRAW_WAIT_MS = 8_000
+/** Sent first when several texts changed: what you are reading or moving, then what is going on. */
+const FIRST: Slot[] = ['selected', 'body', 'status']
+/** Tries at a text the glasses refuse before the whole page is drawn again. */
+const TEXT_TRIES = 3
+/** A page drawn plainer than asked tries the whole page again after this, then twice as long each time. */
+const PLAIN_RETRY_MS = 60_000
+const PLAIN_RETRY_MAX_MS = 10 * 60_000
 /** Pictures on a page, by position in its list. */
 const IMAGES: Array<[id: number, name: string]> = [[11, 'image'], [12, 'image2'], [13, 'image3']]
 /** The dashboard, laid out like Even's: time and counts on the left, then the place squares, then the card. */
@@ -104,21 +113,26 @@ const SIDE_W = 140
 const CARD = { x: SIDE_W + BAR_W + 2, y: rowY(0), w: FULL_W - SIDE_W - BAR_W - 6, h: rowsH(CARD_ROWS + 1), border: 2, pad: 10 }
 
 const encoder = new TextEncoder()
-/** A menu label within the firmware's 32 UTF-8 bytes, cut on a character boundary. */
+/**
+ * Longest menu label, in UTF-8 bytes. The SDK allows 32, but the glasses refused a whole page, every time,
+ * whose menu had a label cut to exactly 32 bytes ending in `…`. So stay below that, and cut with plain dots.
+ */
+const MENU_LABEL_BYTES = 31
 /** "Loading…", or why it has not loaded yet while it is tried again. */
 export function loadingText(problem: string | null): string {
   return problem ? `Can't load this yet: ${problem}\nTrying again…` : 'Loading…'
 }
 
+/** A menu label the glasses accept, cut on a character boundary. */
 export function menuLabel(name: string): string {
   const clean = name.replace(/\s+/g, ' ').trim() || '·'
-  if (encoder.encode(clean).length <= 32) return clean
+  if (encoder.encode(clean).length <= MENU_LABEL_BYTES) return clean
   let out = ''
   for (const char of clean) {
-    if (encoder.encode(`${out}${char}…`).length > 32) break
+    if (encoder.encode(`${out}${char}...`).length > MENU_LABEL_BYTES) break
     out += char
   }
-  return `${out.trimEnd()}…`
+  return `${out.trimEnd()}...`
 }
 /** How long a first tap stays armed, waiting for the second. */
 const ARM_MS = 6_000
@@ -275,6 +289,16 @@ export class GlassesController {
   private renderTimer: ReturnType<typeof setTimeout> | undefined
   private seen: Record<string, string> = {}
   private rendering: Promise<void> = Promise.resolve()
+  /** The page the glasses refused, and how many times in a row. */
+  private refusedPage = { layout: '', times: 0 }
+  /** A page shown without some of what it asked for, and when to try all of it again. */
+  private plainPage: { layout: string; at: number; wait: number } | null = null
+  /** The menu asked for last, and the screen it was for. */
+  private shownMenu: { layout: string; menu?: Array<[number, string]>; items: string } | null = null
+  /** How often the glasses refused the text a container should show now. */
+  private refused = new Map<Slot, number>()
+  /** The glasses have said yes to a text, so a no means something. */
+  private textAccepted = false
   /** A hands-free recording: started from the menu, so it keeps going after the touchpad is released. */
   private latched = false
   /** The recording is being played back, and what the status row says about that. */
@@ -516,7 +540,12 @@ export class GlassesController {
     // Except for its order: the glasses open the menu where you left it until the page is rebuilt, so a last
     // pick that moves up waits for a rebuild that is needed anyway.
     const { menuOrder, lastPickFirst: lastOnTop } = this.fleet.state.settings
-    const items = menu ? `${JSON.stringify(menuOrder)}${lastOnTop}${menu.map(([id, name]) => `${id}=${name}`).sort().join(',')}` : ''
+    let items = menu ? `${JSON.stringify(menuOrder)}${lastOnTop}${menu.map(([id, name]) => `${id}=${name}`).sort().join(',')}` : ''
+    // Another menu means drawing the whole page again, which is slow. The menu cannot be opened while the
+    // touchpad is held to talk, so it waits until you let go and the microphone opens without that in its way.
+    const talking = this.recorder.busy && !this.recorder.paused && !this.latched
+    if (talking && this.shownMenu?.layout === nextLayout) ({ menu, items } = this.shownMenu)
+    this.shownMenu = { layout: nextLayout, menu, items }
     const signature = `${nextLayout}|${items}|${images.map(i => [i.x, i.y, i.w, i.h].join()).join(';')}`
     // Past the container limit the firmware rejects the whole page and keeps showing the old one, so
     // shed the least important layers instead.
@@ -533,21 +562,34 @@ export class GlassesController {
       if (!frame) return
       this.latest = null
       const { layout, boxes, menu, images } = frame
-      if (layout === this.layout && this.created) {
-        for (const box of boxes) {
+      if (layout === this.layout && this.created && !this.fullAgain(layout)) {
+        // Each text is a message of its own over a slow link. Once a newer frame is waiting (another swipe),
+        // the scrollbar and the rest of this one are left to it.
+        const rank = (box: Box) => (FIRST.includes(box.slot) ? FIRST.indexOf(box.slot) : FIRST.length)
+        for (const box of [...boxes].sort((a, b) => rank(a) - rank(b))) {
+          if (this.latest && rank(box) === FIRST.length) return
           const text = box.text || ' '
           if (this.sent.get(box.slot) === text && this.bright.get(box.slot) === box.brightness) continue
+          if (this.sent.get(box.slot) !== text) this.refused.delete(box.slot)
           this.sent.set(box.slot, text)
           this.bright.set(box.slot, box.brightness)
           const [id, name] = C[box.slot]
-          await this.bridge.textContainerUpgrade(new this.sdk.TextContainerUpgrade({
+          const shown = await this.reply(this.bridge.textContainerUpgrade(new this.sdk.TextContainerUpgrade({
             containerID: id, containerName: name, content: text, textColor: box.brightness,
-          })).catch(() => false)
+          })))
+          if (shown) { this.textAccepted = true; this.refused.delete(box.slot); continue }
+          this.missed(box.slot)
+          // The link is stuck: more texts would only wait behind this one. The next refresh sends the rest.
+          if (shown === null) return
         }
         return this.sendImages(images)
       }
+      // Refused before: try it as it is once more, then without its menu, then also without its texts, which
+      // follow one by one. A screen without a menu still scrolls and talks; a refused page is stuck.
+      const plainer = this.refusedPage.layout === layout ? this.refusedPage.times % 4 : 0
       this.layout = layout
       this.sent.clear()
+      this.refused.clear()
       this.bright.clear()
       this.sentImages = []
       // Input goes to an empty full-screen layer underneath everything. The firmware animates a
@@ -558,7 +600,7 @@ export class GlassesController {
       })
       const textObject = [input, ...boxes.map(box => {
         const [id, name] = C[box.slot]
-        const text = box.text || ' '
+        const text = plainer === 3 ? ' ' : box.text || ' '
         this.sent.set(box.slot, text)
         this.bright.set(box.slot, box.brightness)
         return new this.sdk.TextContainerProperty({
@@ -569,33 +611,76 @@ export class GlassesController {
         })
       })]
       // The menu is replaced wholesale on every rebuild, so each screen declares its own.
-      const menuObject = menu
+      const menuObject = menu && plainer < 2
         ? new this.sdk.MenuContainerProperty({ menuItems: menu.map(([itemID, itemName]) => new this.sdk.MenuItemProperty({ itemID, itemName })) })
         : undefined
-      const imageObject = images.length ? images.map((image, i) => new this.sdk.ImageContainerProperty({
+      const imageObject = images.length && plainer < 3 ? images.map((image, i) => new this.sdk.ImageContainerProperty({
         xPosition: image.x, yPosition: image.y, width: image.w, height: image.h, containerID: IMAGES[i][0], containerName: IMAGES[i][1],
       })) : undefined
       const page = {
         containerTotalNum: textObject.length + (imageObject?.length ?? 0), textObject,
         ...(imageObject ? { imageObject } : {}), ...(menuObject ? { menuObject } : {}),
       }
-      let shown = true
+      let shown: boolean
+      let refused = false
       if (!this.created) {
-        const result = await this.bridge.createStartUpPageContainer(new this.sdk.CreateStartUpPageContainer(page))
+        const result = await this.reply(this.bridge.createStartUpPageContainer(new this.sdk.CreateStartUpPageContainer(page)))
         // A reloaded WebView already owns a page; replace it instead.
-        this.created = result === 0 || await this.bridge.rebuildPageContainer(new this.sdk.RebuildPageContainer(page))
+        this.created = result === 0 || !!(await this.reply(this.bridge.rebuildPageContainer(new this.sdk.RebuildPageContainer(page))))
         shown = this.created
         if (!this.created) console.error('[thread-lens] could not create the glasses page', result)
-      } else if (!(await this.bridge.rebuildPageContainer(new this.sdk.RebuildPageContainer(page)))) {
-        console.error('[thread-lens] page rebuild rejected', layout)
-        shown = false
+      } else {
+        const result = await this.reply(this.bridge.rebuildPageContainer(new this.sdk.RebuildPageContainer(page)))
+        shown = !!result
+        refused = result === false // no answer at all says nothing about what is on the page
+        if (!shown) console.error('[thread-lens] page rebuild rejected', layout)
       }
+      if (refused) this.refusedPage = { layout, times: this.refusedPage.layout === layout ? this.refusedPage.times + 1 : 1 }
+      else if (shown) this.refusedPage = { layout: '', times: 0 }
+      if (shown && plainer >= 2) {
+        const wait = this.plainPage?.layout === layout ? Math.min(PLAIN_RETRY_MAX_MS, this.plainPage.wait * 2) : PLAIN_RETRY_MS
+        this.plainPage = { layout, at: Date.now() + wait, wait }
+      } else if (shown && this.plainPage?.layout === layout) this.plainPage = null
       // The old page is still up if the glasses refused this one. Forget that this layout is showing, so
       // the next frame rebuilds instead of writing new text into the wrong page.
       if (!shown) { this.layout = ''; return }
+      // Drawn without its pictures: there are no containers to send them to.
+      if (plainer >= 3) this.sentImages = images.map(image => image.key)
       await this.sendImages(images)
     })
     return this.rendering
+  }
+
+  /**
+   * A page drawn without its menu, or emptier still, tries all of it again from time to time: the refusal
+   * may have passed. Not while you hold to talk, when a redraw would get in the way of the microphone.
+   */
+  private fullAgain(layout: string): boolean {
+    if (this.plainPage?.layout !== layout || Date.now() < this.plainPage.at || this.recorder.busy) return false
+    this.refusedPage = { layout, times: 1 } // one more refusal goes straight back to the plainer page
+    return true
+  }
+
+  /**
+   * What the glasses answered: false if the call failed, null if no answer came in time. Every draw waits
+   * for the one before, so a call that never answers would otherwise freeze the screen for good.
+   */
+  private async reply<T>(call: Promise<T>): Promise<T | false | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([call, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), DRAW_WAIT_MS) })])
+    } catch { return false } finally { clearTimeout(timer) }
+  }
+
+  /**
+   * A text did not reach the glasses, which still show the old one. Forget that it was sent, so the next
+   * refresh sends it again; if that keeps failing, draw the whole page again instead.
+   */
+  private missed(slot: Slot) {
+    const tries = (this.refused.get(slot) ?? 0) + 1
+    this.refused.set(slot, tries)
+    if (tries < TEXT_TRIES) this.bright.delete(slot) // `sent` stays, to tell a retry from a new text
+    else if (this.textAccepted) this.layout = ''
   }
 
   /** Sends the pictures that changed, one at a time as the glasses require. */
@@ -606,7 +691,8 @@ export class GlassesController {
       if (this.sentImages[i] === image.key) continue
       this.sentImages[i] = image.key
       const [containerID, containerName] = IMAGES[i]
-      const result: unknown = await this.bridge.updateImageRawData(new this.sdk.ImageRawDataUpdate({ containerID, containerName, imageData: image.png })).catch(() => 'sendFailed')
+      const answer = await this.reply<unknown>(this.bridge.updateImageRawData(new this.sdk.ImageRawDataUpdate({ containerID, containerName, imageData: image.png })))
+      const result = answer === null || answer === false ? 'sendFailed' : answer
       if (typeof result !== 'string' || result === 'success' || !image.optional) continue
       // The place squares did not make it: use text dots from now on.
       this.drawSquares = false

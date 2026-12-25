@@ -14,6 +14,8 @@ interface StreamOptions<T> {
   /** Re-evaluated on every (re)connect so callers can resume from their last sequence. */
   payload: () => unknown
   onItem: (item: T) => void
+  /** The server has the subscription. On a quiet one, `live` comes only with the first item. */
+  onOpen?: () => void
   onState?: (state: 'connecting' | 'live' | 'retrying') => void
   onAuthLost?: () => void
 }
@@ -59,6 +61,7 @@ export function openStream<T>(options: StreamOptions<T>): StreamHandle {
     ws.onopen = () => {
       attempt = 0
       ws.send(JSON.stringify({ _tag: 'Request', id, tag: options.tag, payload: options.payload(), headers: [] }))
+      options.onOpen?.()
     }
     ws.onmessage = event => {
       if (closed || socket !== ws) return

@@ -5,7 +5,7 @@ import { pcm16ToWav } from '../audio/wav'
 import { DEFAULT_SETTINGS } from '../settings'
 import type { ThreadLive } from './activity'
 import { diagnose } from './diagnose'
-import { Machine, THREAD_RETRY_MS } from './machine'
+import { Machine, THREAD_LOAD_MS, THREAD_RETRY_MS } from './machine'
 import { VOICE_ANSWER } from './send'
 
 const SHELL = 'orchestration.subscribeShell'
@@ -137,6 +137,43 @@ describe('an open thread', () => {
     server.bodies.a = body([say('1', 'Looking'), say('2', 'Fixed')])
     await settle(4_000)
     expect(live?.messages.at(-1)?.text).toBe('Fixed')
+    open.close()
+  })
+
+  it('does not download a quiet thread every few seconds while its stream is open', async () => {
+    const { server, machine } = setup()
+    server.bodies.a = body([say('1', 'All done')])
+    let live: ThreadLive | undefined
+    const open = machine.openThread('a', next => { live = next })
+    const loads = () => server.fetch.mock.calls.filter(c => String(c[0]).includes('/threads/a/')).length
+    await settle(29_000)
+    expect(loads()).toBe(1)
+    // An open socket that says nothing may also be a dead one, so look again now and then.
+    server.bodies.a = body([say('1', 'All done'), say('2', 'One more thing')])
+    await settle(5_000)
+    expect(loads()).toBe(2)
+    expect(live?.messages.at(-1)?.text).toBe('One more thing')
+    open.close()
+  })
+
+  it('tries again when the first load never answers', async () => {
+    const { server, machine } = setup()
+    server.bodies.a = body([say('1', 'Here now')])
+    const real = server.fetch.getMockImplementation()!
+    let hung = false
+    server.fetch.mockImplementation((input: string, init?: RequestInit) => {
+      if (hung || !input.includes('/threads/a/')) return real(input, init)
+      hung = true
+      return new Promise<never>(() => {})
+    })
+    const problems: Array<string | null> = []
+    let live: ThreadLive | undefined
+    const open = machine.openThread('a', next => { live = next }, problem => problems.push(problem))
+    await settle(THREAD_LOAD_MS)
+    expect(problems).toEqual(['T3 took too long to answer.'])
+    await settle(THREAD_RETRY_MS[0])
+    expect(live?.messages.map(m => m.text)).toEqual(['Here now'])
+    expect(problems.at(-1)).toBeNull()
     open.close()
   })
 
