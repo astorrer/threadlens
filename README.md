@@ -16,20 +16,23 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 1.1.9
+## What’s new in 1.2.0
 
+Since 1.0:
+
+- **Hear replies.** Turn on **Voice → Read replies aloud** on the phone, and your phone reads replies through your Bluetooth headphones or the car. Read the latest reply, from the top of the screen, or one of your pages. The glasses light up the line being read. **Auto-read** reads new replies as threads finish. Your own T3 server makes the voice, so it needs T3 server 0.1.15 or later.
+- **Review a voice message before it is sent.** Turn on **Voice → Review before sending**: letting go stops the recording, a tap sends it, a double tap discards it and a hold adds more.
+- **Hear your message before sending.** With read aloud on as well, a swipe in review reads back what T3 heard, the same words that are sent.
+- **Longer voice messages.** Set **Longest message** under Voice, from 1 to 10 minutes. The default is now 3 minutes instead of 1.
+- **Name the project as you speak.** Start a new thread with “In storefront, add dark mode” and it goes to that project, this once. The name has to come first, followed by a pause or the word “project”.
 - **T3’s thread groups in the list.** Threads you grouped in T3 share one row on the glasses, with how many need you or are running. Tap it to open the group, and double tap inside to close it. The thread you started comes first, marked coordinator. Turn it off under **Display → Show T3 groups**.
 - **See who else is waiting on you.** In a thread, the top row counts other threads waiting on you (★2 waiting), and the menu opens the first one, ready to answer. Turn on **Alerts → Open on what needs me** to go there when the app opens.
 - **Set the order of the glasses menus.** Under **Display → Glasses menu**, move items up or down for each screen. **Last pick first**, off by default, puts what you picked last at the top.
-- **Review a voice message before it is sent.** Turn on **Voice → Review before sending**: letting go stops the recording, a tap sends it, a double tap discards it and a hold adds more.
-- **Hear your message before sending.** With read aloud on as well, a swipe in review reads back what T3 heard, the same words that are sent.
-- **Name the project as you speak.** Start a new thread with “In storefront, add dark mode” and it goes to that project, this once. The name has to come first, followed by a pause or the word “project”.
-- **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
 - **Read aloud is set per machine.** With several machines paired, pick one under **Settings for**: on or off, the voice, speed, skip code and auto-read are that machine’s own, and a thread is read with the settings of the machine it is on. Picking a voice no longer jumps back to the first one.
+- **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.
-- **Hear replies.** Turn on **Voice → Read replies aloud** on the phone, and your phone reads replies through your Bluetooth headphones or the car. Read the latest reply, from the top of the screen, or one of your pages. The glasses light up the line being read. **Auto-read** reads new replies as threads finish. Your own T3 server makes the voice, so it needs T3 server 0.1.15 or later.
-- **Longer voice messages.** Set **Longest message** under Voice, from 1 to 10 minutes. The default is now 3 minutes instead of 1.
+- **Fixes.** A recording waiting to be sent stays with its thread or page, so it can’t go to the wrong place. Projects named “Project X” or “The Tests” can be named by voice. A reading that breaks off says so.
 
 [Earlier releases](CHANGELOG.md)
 

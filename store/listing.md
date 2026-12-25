@@ -61,9 +61,9 @@ An independent client; not affiliated with T3 Tools or Even Realities.
 
 **Connections:** Traffic to a paired T3 Connect address passes through the managed tunnel.
 
-## Release notes (1.1.9)
+## Release notes (1.2.0)
 
-Threads you grouped in T3 share one row on the glasses. In a thread, see how many others wait on you and open the next one from the menu. Set the order of the glasses menus under Display. Turn on Voice → Review before sending to check a message before it goes, and with Read aloud on, swipe to hear it first. Read aloud reads replies through your headphones or car, set per machine. Start a new thread with “In <project>, …” to send it to that project.
+Hear replies read aloud through your headphones or car, set per machine. Check a voice message before it goes, and hear it back. Messages can run up to 10 minutes. Start a thread with “In <project>, …” to send it there. T3 thread groups share one row, a thread shows how many others wait on you, and you can set the order of the glasses menus. Threads open reliably, and a recording waiting to be sent stays with its thread.
 
 ## Reviewer notes
 

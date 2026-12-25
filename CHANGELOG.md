@@ -2,6 +2,18 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.2.0
+
+The 1.1 updates together, with these fixes:
+
+- **A waiting recording stays with its screen.** While a recording is being made, paused or in review, the glasses stay on its thread or page and say “Send or discard the recording first.” Before, opening another thread or page could send it there or lose it. A message counting down can still move with you.
+- **The review menu always has Send and Discard**, also with read aloud off.
+- **A reading that breaks off says so**, and stopping one that is still loading no longer shows an error later.
+- **Read aloud for one machine** turned off no longer stops another machine’s reading.
+- **Naming the project by voice** keeps a message that starts with “project”, and works for projects named “Project X” or “The Tests”.
+- **A project saved for another machine** becomes No project on the phone’s Make page and in each machine’s defaults.
+- **Your own widget bridge** can send glasses pop-ups while the app is closed (builds with a widget endpoint only). Pop-ups no longer repeat after a restart, and one slow machine no longer holds up the rest.
+
 ## 1.1.9
 
 - **T3’s thread groups in the list.** Threads you grouped in T3 share one row on the glasses, with how many need you or are running. Tap it to open the group, and double tap inside to close it. The thread you started comes first, marked coordinator. Turn it off under **Display → Show T3 groups**.
