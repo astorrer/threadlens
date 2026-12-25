@@ -16,7 +16,7 @@ describe('widget bridge', () => {
   let dir: string
 
   beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
     vi.spyOn(console, 'log').mockImplementation(() => {})
     dir = mkdtempSync(join(tmpdir(), 'bridge-'))
     t3 = t3Server()
@@ -97,6 +97,18 @@ describe('widget bridge', () => {
     t3.bodies.a = { snapshotSequence: 5, projection: { messages: [{ id: 'm', role: 'assistant', text: 'The tests pass.', streaming: false, createdAt: NOW }], visibleTurnItems: [] } }
     await change('a', 'All quiet', { status: 'completed', activityRunStatus: 'completed' })
     await vi.waitFor(async () => expect(await poll()).toMatchObject({ title: 'Finished: Thread a', description: 'The tests pass.' }))
+  })
+
+  it('gives up on a machine that stops answering, and reads it again next round', async () => {
+    // The next shell read never answers.
+    const real = t3.fetch.getMockImplementation()!
+    let stalled = 0
+    t3.fetch.mockImplementation((to, init) => (to.includes('/orchestration/shell') && !stalled++ ? new Promise(() => {}) : real(to, init)))
+    await vi.waitFor(() => { vi.advanceTimersByTime(30_000); expect(stalled).toBe(1) })
+    vi.advanceTimersByTime(15_000)
+    await vi.waitFor(async () => expect(await (await get(`/health?key=${KEY}`)).json()).toMatchObject({ machines: [{ online: false }] }))
+    await change('a', '1 running', { status: 'running', activityRunStatus: 'running' })
+    expect(await (await get(`/health?key=${KEY}`)).json()).toMatchObject({ machines: [{ online: true }] })
   })
 
   it('warns at start without a BRIDGE_PATH, or with a short one', async () => {

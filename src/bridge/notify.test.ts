@@ -106,6 +106,51 @@ describe('Notifier', () => {
     expect(n.poll('phone', [])!.id).toBe(now.id)
     expect(n.poll('phone', [now.id])).toBeNull()
   })
+
+  it('drops a test notice 10 minutes after its time', () => {
+    const n = bound()
+    n.test(Date.now() - 3 * 3_600_000)
+    expect(n.poll('phone', [])).toBeNull()
+  })
+
+  it('waits a little for the summary of a run that ended, then goes without it', () => {
+    const at = Date.parse('2026-12-13T10:10:00Z')
+    const run = (n: Notifier) => {
+      n.update([thread('a', { status: 'running' })], () => '', [], at)
+      n.update([thread('a')], () => '', [], at)
+    }
+    const plain = bound()
+    run(plain)
+    expect(plain.poll('phone', [], at)!.description).toBe('Ready for your next message.')
+    const n = bound({ detail: 'summary' })
+    run(n)
+    expect(n.poll('phone', [], at)).toBeNull()
+    expect(n.poll('phone', [], at + 2 * 60_000)!.description).toBe('Ready for your next message.') // the read never came
+    n.setSummary(n.needSummary()[0].id, 'All tests pass.')
+    expect(n.poll('phone', [], at)!.description).toBe('All tests pass.')
+  })
+
+  it('keeps the ack of a notice still on offer however many others come after it', () => {
+    const n = bound()
+    const others = Array.from({ length: 300 }, (_, i) => asking(`t${i}`))
+    ask(n, [asking('a'), ...others])
+    const id = 'home:a:2026-12-13T10:00:00.000Z'
+    n.poll('phone', [id])
+    // Real acks of threads that then stopped asking, a few at a time.
+    const ids = others.map(t => `home:${t.id}:${t.updatedAt}`)
+    for (let i = 0; i < ids.length; i += 50) n.poll('phone', ids.slice(i, i + 50))
+    ask(n, [asking('a')])
+    expect(n.poll('phone', [])).toBeNull()
+  })
+
+  it('ignores accepted ids that are not notices on offer', () => {
+    const n = bound()
+    ask(n, [asking('a')])
+    const id = n.poll('phone', [])!.id
+    n.poll('phone', [id])
+    n.poll('phone', Array.from({ length: 400 }, (_, i) => `junk:${i}`))
+    expect(n.poll('phone', [])).toBeNull()
+  })
 })
 
 describe('limits and spend', () => {
@@ -162,6 +207,21 @@ describe('saved state', () => {
     const after = new Notifier(file)
     ask(after, [asking('a')])
     expect(after.knows('phone')).toBe(true)
+    expect(after.poll('phone', [])).toBeNull()
+  })
+
+  it('keeps a wait\'s id across a restart, even after the thread moved on', () => {
+    const file = fileIn()
+    const before = new Notifier(file)
+    before.bind('phone', DEFAULT_PREFS)
+    ask(before, [asking('a')])
+    before.poll('phone', [before.poll('phone', [])!.id])
+    ask(before, [asking('a', '2026-12-13T10:03:00.000Z')])
+    expect(before.poll('phone', [])).toBeNull()
+    const after = new Notifier(file)
+    // Before the first read the machine is offline and its threads unknown: the wait is kept.
+    after.update([], () => '', [{ id: 'home', label: 'home', online: false, insights: emptyInsights() }])
+    ask(after, [asking('a', '2026-12-13T10:03:00.000Z')])
     expect(after.poll('phone', [])).toBeNull()
   })
 
