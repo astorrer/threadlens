@@ -2023,7 +2023,7 @@ export class GlassesController {
     this.readingOrigin = item.origin ?? null
     if (item.reply) this.lastRead.set(item.reply.key, item.reply.id)
     try {
-      await speaker.speak(item.label, item.text, () => item.machine.speech(item.text, this.readSettingsFor(item.machine.id)))
+      await speaker.speak(item.label, item.text, () => item.machine.speech(item.text, this.readSettingsFor(item.machine.id)), item.machine.id)
     } catch (error) {
       await this.showNotice(error, 6000)
     }
@@ -2493,7 +2493,7 @@ export class GlassesController {
         // Its audio is kept only for this review, in memory: it cannot be heard after that, and in the
         // replies' own cache it would push one of those out.
         const kept = this.reviewed?.audio
-        await speaker.speak('your message', said, () => machine.speech(said, this.hearSettings, kept))
+        await speaker.speak('your message', said, () => machine.speech(said, this.hearSettings, kept), machine.id)
       }
     } catch (error) {
       note(error instanceof Error ? error.message : String(error))

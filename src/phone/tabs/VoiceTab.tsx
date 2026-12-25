@@ -49,7 +49,8 @@ function ReadAloud({ fleet, state }: { fleet: Fleet; state: FleetState }) {
   const turn = (enabled: boolean) => {
     void set({ enabled })
     if (enabled) { void speaker.unlock(); return }
-    if (speaker.busy) speaker.stop()
+    // Only this machine's reading stops; what other machines read, and have queued, goes on.
+    if (machine) speaker.stopFor(machine.id)
     // The kept audio goes once no machine reads aloud any more.
     if (!machines.some(m => m.id !== machine?.id && readAloudFor(state.settings, m.id).enabled)) void speechCache().clear()
   }
@@ -57,7 +58,7 @@ function ReadAloud({ fleet, state }: { fleet: Fleet; state: FleetState }) {
   const test = async () => {
     if (!machine) return
     await speaker.unlock()
-    try { await speaker.speak('test', SAMPLE, () => machine.speech(SAMPLE, r)) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    try { await speaker.speak('test', SAMPLE, () => machine.speech(SAMPLE, r), machine.id) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
   }
 
   return (

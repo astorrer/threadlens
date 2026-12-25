@@ -164,9 +164,18 @@ describe('Read aloud', () => {
     await screen.findByText('Reading aloud')
     fireEvent.click(screen.getByRole('switch', { name: 'Read replies aloud' }))
     expect(speaker.busy).toBe(false)
-    expect(speaker.lastEnd).toBe('stopped')
+    expect(speaker.lastEnd).toBe('off')
     expect(clear).toHaveBeenCalledOnce()
     await saved(() => expect(readAloudFor(fleet.state.settings, 'demo').enabled).toBe(false))
+  })
+
+  it('turned off for one machine: another machine’s reading goes on', async () => {
+    await turnedOn()
+    await screen.findByText('Voice model')
+    await speaker.speak('reply', 'From the other machine', async () => ({ url: 'http://t3/other.mp3', rate: 1 }), 'other')
+    fireEvent.click(screen.getByRole('switch', { name: 'Read replies aloud' }))
+    expect(speaker.busy).toBe(true)
+    expect(speaker.machineId).toBe('other')
   })
 
   it('says what is missing on the T3 machine', async () => {

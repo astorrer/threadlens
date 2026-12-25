@@ -3,7 +3,8 @@ import { pcm16ToWav } from './wav'
 
 export type SpeakerState = 'idle' | 'loading' | 'playing' | 'paused'
 /** Why the last reading ended: it finished, someone stopped it, or it failed. */
-export type SpeakerEnd = 'ended' | 'stopped' | 'failed'
+/** How the last reading ended. `off`: read aloud was turned off for its machine. */
+export type SpeakerEnd = 'ended' | 'stopped' | 'failed' | 'off'
 
 /** A started speech: its MP3 stream, the playback rate, and where to read its word timings. */
 export interface SpeechAudio {
@@ -50,6 +51,8 @@ export class Speaker {
   lastEnd: SpeakerEnd = 'ended'
   /** What is being read, for the glasses status line. */
   label = ''
+  /** The machine whose voice is reading, so turning read aloud off for one machine stops only its own. */
+  machineId = ''
   private audio: HTMLAudioElement | null = null
   private unlocked = false
   /** A tap is turning the sound on: treated as on, so the button goes at once. */
@@ -82,7 +85,7 @@ export class Speaker {
 
   private set(state: SpeakerState, end?: SpeakerEnd) {
     if (end) this.lastEnd = end
-    if (state === 'idle') this.label = ''
+    if (state === 'idle') { this.label = ''; this.machineId = '' }
     if (this.state === state) return
     this.state = state
     for (const listener of this.listeners) listener()
@@ -167,7 +170,7 @@ export class Speaker {
    * Reads `text` aloud with audio from `source`. Throws when the phone blocks the sound or the source
    * fails; a stop in the meantime wins quietly.
    */
-  async speak(label: string, text: string, source: () => Promise<SpeechAudio>): Promise<void> {
+  async speak(label: string, text: string, source: () => Promise<SpeechAudio>, machineId = ''): Promise<void> {
     const mine = ++this.generation
     this.element().pause()
     this.releaseCurrent()
@@ -177,6 +180,7 @@ export class Speaker {
     this.textLength = text.length
     this.pauseWhenReady = false
     this.label = label
+    this.machineId = machineId
     this.set('loading')
     let next: SpeechAudio
     try {
@@ -258,7 +262,12 @@ export class Speaker {
     this.current = null
   }
 
-  stop() {
+  /** Read aloud was turned off for `machineId`: stops its reading, and leaves another machine's playing. */
+  stopFor(machineId: string) {
+    if (this.busy && this.machineId === machineId) this.stop('off')
+  }
+
+  stop(end: SpeakerEnd = 'stopped') {
     this.generation++
     this.pauseWhenReady = false
     if (this.audio) {
@@ -267,7 +276,7 @@ export class Speaker {
       this.audio.load()
     }
     this.releaseCurrent()
-    this.set('idle', 'stopped')
+    this.set('idle', end)
   }
 }
 

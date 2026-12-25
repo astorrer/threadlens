@@ -79,6 +79,20 @@ describe('Speaker and kept audio', () => {
   })
 })
 
+describe('Speaker per machine', () => {
+  it('stops for the machine it reads for, and not for another', async () => {
+    const s = new Speaker()
+    await s.speak('reply', 'hello', source, 'desk')
+    expect(s.machineId).toBe('desk')
+    s.stopFor('laptop')
+    expect(s.busy).toBe(true)
+    s.stopFor('desk')
+    expect(s.busy).toBe(false)
+    expect(s.lastEnd).toBe('off')
+    expect(s.machineId).toBe('')
+  })
+})
+
 describe('Speaker start', () => {
   it('starts part way in when the audio holds more than was asked for', async () => {
     const s = new Speaker()
