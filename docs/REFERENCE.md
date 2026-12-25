@@ -133,6 +133,7 @@ chmod 600 ~/.config/thread-lens-bridge.env
 Fill in `~/.config/thread-lens-bridge.env`:
 
 - `WIDGET_KEY`: a random secret of 16 characters or more, for example from `openssl rand -hex 24`.
+- `BRIDGE_PATH`: a second secret, the path the bridge answers under, for example `/` followed by `openssl rand -hex 16`. Glasses pop-ups (step 7) carry no `WIDGET_KEY`, so without it anyone who can reach the bridge and knows your phone's Even ID can read them. The bridge warns when it starts without one. The steps below write it as `/<path>`.
 - `T3_TOKEN`: a read-only token, made on the T3 machine:
   ```sh
   t3 auth session issue --scope orchestration:read --scope diagnostics:read --ttl 365d --label "G2 widget bridge" --token-only
@@ -147,7 +148,7 @@ To try it in the foreground:
 
 ```sh
 set -a; . ~/.config/thread-lens-bridge.env; set +a; npm run bridge
-curl "http://127.0.0.1:8790/widget?key=$WIDGET_KEY"     # the widget's text, as JSON
+curl "http://127.0.0.1:8790$BRIDGE_PATH/widget?key=$WIDGET_KEY"     # the widget's text, as JSON
 ```
 
 To keep it running on Linux, install the systemd user service (the steps are at the top of `tools/bridge/thread-lens-bridge.service`):
@@ -168,7 +169,7 @@ The bridge listens on `127.0.0.1:8790` only. Put HTTPS in front of it, for examp
 
 ```sh
 sudo tailscale serve --bg --https=8444 http://127.0.0.1:8790
-curl https://<machine>.<tailnet>.ts.net:8444/health      # {"ok":true}
+curl https://<machine>.<tailnet>.ts.net:8444/<path>/health      # {"ok":true}
 ```
 
 Any HTTPS reverse proxy works the same. Keep it private to your tailnet or VPN where you can: the key protects the data, but the bridge has no rate limit.
@@ -178,7 +179,7 @@ Any HTTPS reverse proxy works the same. Keep it private to your tailnet or VPN w
 The widget's address is fixed when the app is built, so each person builds their own copy. Add your bridge to `.env.personal.local` (git-ignored), next to `VITE_T3_CANDIDATES`:
 
 ```sh
-VITE_WIDGET_ENDPOINT=https://<machine>.<tailnet>.ts.net:8444/widget
+VITE_WIDGET_ENDPOINT=https://<machine>.<tailnet>.ts.net:8444/<path>/widget
 ```
 
 Then either:
@@ -193,7 +194,7 @@ Without `VITE_WIDGET_ENDPOINT`, builds have no widget, as before.
 1. On the phone, open **Display** in the app and paste the same `WIDGET_KEY` under **Dashboard widget**.
 2. Add the T3 Code widget to the glasses Dashboard in the Even app. Turn on **Expand widget** for the larger view.
 
-Until the key is set, the widget says "Set the widget key on the phone". If it shows "T3 offline", the bridge cannot reach T3: run `curl "https://…:8444/health?key=$WIDGET_KEY"` to see each machine, and `journalctl --user -u thread-lens-bridge` for errors.
+Until the key is set, the widget says "Set the widget key on the phone". If it shows "T3 offline", the bridge cannot reach T3: run `curl "https://…:8444/<path>/health?key=$WIDGET_KEY"` to see each machine, and `journalctl --user -u thread-lens-bridge` for errors.
 
 ### 7. Glasses pop-ups
 
@@ -204,7 +205,7 @@ The bridge can also send pop-ups that show while Thread Lens is closed: a thread
 3. On the phone, open **Alerts → Glasses pop-ups** to choose what to hear about, quiet hours, and whether to show a short summary or only the thread's name.
 4. Send a test: `curl "https://…:8444/notify-test?key=$WIDGET_KEY"`. Add `&all=1` for one of each kind, or `&delay=30` to wait 30 seconds.
 
-If you proxy only `/widget`, also proxy `/notify`. Unlike `/widget`, `/notify` does not carry `WIDGET_KEY`: the Even app sends only your phone's Even ID, so anyone who can reach the bridge and knows that ID can read its waiting pop-ups and mark them as seen. Keep the bridge private to your tailnet or VPN, and set `BRIDGE_PATH=/<random>` in `bridge.env` with `VITE_WIDGET_ENDPOINT=https://…:8444/<random>/widget` so every route (including `/notify`) requires that secret path prefix. The bridge remembers the phones, their choices and the pop-ups each one already showed in `~/.local/state/thread-lens-bridge/notify.json` (set `NOTIFY_STATE` to move it).
+If you proxy only `/widget`, also proxy `/notify`. Unlike `/widget`, `/notify` does not carry `WIDGET_KEY`: the Even app sends only your phone's Even ID, so anyone who can reach the bridge and knows that ID can read its waiting pop-ups and mark them as seen. Keep the bridge private to your tailnet or VPN, and set `BRIDGE_PATH` as in step 2, with `VITE_WIDGET_ENDPOINT=https://…:8444/<path>/widget`, so every route (including `/notify`) requires that secret path prefix. The bridge remembers the phones, their choices and the pop-ups each one already showed in `~/.local/state/thread-lens-bridge/notify.json` (set `NOTIFY_STATE` to move it).
 
 ## Develop
 
