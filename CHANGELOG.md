@@ -2,6 +2,14 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.1.9
+
+- **T3’s thread groups in the list.** Threads you grouped in T3 share one row on the glasses, with how many need you or are running. Tap it to open the group, and double tap inside to close it. The thread you started comes first, marked coordinator. Turn it off under **Display → Show T3 groups**.
+- **See who else is waiting on you.** In a thread, the top row counts other threads waiting on you (★2 waiting), and the menu opens the first one, ready to answer. Turn on **Alerts → Open on what needs me** to go there when the app opens.
+- **Set the order of the glasses menus.** Under **Display → Glasses menu**, move items up or down for each screen. **Last pick first**, off by default, puts what you picked last at the top.
+- **Review a voice message before it is sent.** Turn on **Voice → Review before sending**: letting go stops the recording, a tap sends it, a double tap discards it and a hold adds more.
+- **Hear your message before sending.** With read aloud on as well, a swipe in review reads back what T3 heard, the same words that are sent.
+
 ## 1.1.8
 
 - **Name the project as you speak.** Start a new thread with “In storefront, add dark mode” and it goes to that project, this once. The name has to come first, followed by a pause or the word “project”.
