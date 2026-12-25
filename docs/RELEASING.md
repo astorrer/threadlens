@@ -1,6 +1,6 @@
 # Release Thread Lens to Even Hub
 
-Only the Even Hub account holder publishes. GitHub Actions prepares a public package without an Even Hub login. Pull requests run the same checks without uploading artifacts. Never release a personal build or a package supplied by a contributor.
+Only the Even Hub account holder publishes. GitHub Actions prepares a public package without an Even Hub login. Even Hub does not watch this repository: a build reaches it only when you upload it with `npx evenhub upload` while signed in to the Even Realities account. Pull requests run the same checks without uploading artifacts. Never release a personal build or a package supplied by a contributor.
 
 ## 1. Prepare a candidate
 
