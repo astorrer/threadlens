@@ -1,0 +1,56 @@
+name: Record release
+
+# Once the checks pass on main, a version not yet recorded is tagged vX.Y.Z and kept as a GitHub
+# pre-release with the package the checks built. `npm run release:sync` makes it a full release once
+# Even Hub publishes it. See docs/RELEASING.md.
+on:
+  workflow_run:
+    workflows: [Thread Lens checks]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: record-release
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Skip a version that is already recorded
+        id: version
+        run: |
+          VERSION=$(node -p "require('./app.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" --json tagName >/dev/null 2>&1; then
+            echo "v$VERSION is already recorded"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download the package the checks built
+        if: steps.version.outputs.new == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: thread-lens-${{ github.event.workflow_run.head_sha }}
+          path: build/release
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Tag it and record a pre-release
+        if: steps.version.outputs.new == 'true'
+        run: node scripts/release-record.mjs --sha "$SHA" --dir build/release
