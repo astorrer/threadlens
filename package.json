@@ -19,7 +19,8 @@
     "coverage": "vitest run --coverage",
     "test:simulator": "node scripts/simulator.mjs",
     "screenshots": "node scripts/screenshots.mjs",
-    "coverage:diff": "node scripts/coverage-diff.mjs"
+    "coverage:diff": "node scripts/coverage-diff.mjs",
+    "release:sync": "node scripts/release-sync.mjs"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

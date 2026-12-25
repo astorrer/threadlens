@@ -57,6 +57,25 @@ Promotion makes the build available to active testers. Invite additional testers
 
 In the [Even Hub portal](https://hub.evenrealities.com/), select the tested build. Use the files in `build/release/`, including the greyscale `cover.png`. Review the listing, screenshots, [privacy policy](../PRIVACY.md), permissions and reviewer instructions. Submit for review and publish after approval. The CLI handles beta promotion. Public publication happens in the portal.
 
-After publication, tag the tested commit as `vX.Y.Z` and record its SHA, package checksum and changes in a GitHub Release. If beta testing fails, stop promotion and select a known good eligible beta from the portal. For a public regression, assess impact, coordinate with Even Hub and prepare a higher patch version. Keep previous release records.
+## 5. GitHub Releases
+
+Every version that reaches main is recorded for you. Once the checks pass there, [Record release](../.github/workflows/release.yml) tags the commit `vX.Y.Z` and creates a GitHub pre-release with that version's changelog section, the commit, the package's checksum, `thread-lens.ehpk` and `SHA256SUMS`. A version is recorded once, and an uploaded version is never replaced, so each tag names exactly one package. The release's package is the same file as the checks artifact, so you can upload it from either.
+
+GitHub cannot see Even Hub, so after each publication run this, signed in to Even Hub:
+
+```sh
+npm run release:sync -- --dry-run   # see what it would change
+npm run release:sync
+```
+
+It makes every version that is public, or was until a newer one replaced it, a full release, and marks the public one latest. Approved versions newer than the public one stay pre-releases until they are published. Once a version passes review, Even Hub lists it 29 bytes larger than the file you uploaded. The release keeps the file you uploaded. It warns about a public version with no release. Record one of those by hand from its commit, with its package if you still have it:
+
+```sh
+node scripts/release-record.mjs --sha <commit> [--dir <artifact folder>] --full
+```
+
+## If something goes wrong
+
+If beta testing fails, stop promotion and select a known good eligible beta from the portal. For a public regression, assess impact, coordinate with Even Hub and prepare a higher patch version. Keep previous release records.
 
 [Even Hub apps and icon rules](https://hub.evenrealities.com/docs/cli/apps) · [Builds and channels](https://hub.evenrealities.com/docs/cli/builds) · [Maintainer checklist](MAINTAINING.md)
