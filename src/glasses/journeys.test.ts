@@ -954,7 +954,7 @@ describe('leaving while a recording waits', () => {
     expect(sent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'p1' }), expect.stringContaining('Add the staging deploys'))
   })
 
-  it('stays while the send counts down', async () => {
+  it('lets you move on once the send counts down, and still sends it where it was recorded', async () => {
     const g = await glasses({ settings: { sendDelay: 3 } })
     const sendVoice = vi.spyOn(g.demo(), 'sendVoice')
     vi.spyOn(g.demo(), 'transcribe').mockResolvedValue(null)
@@ -963,7 +963,7 @@ describe('leaving while a recording waits', () => {
     await record(g)
     expect(g.text('status')).toContain('sending in')
     await openOther()
-    expect(g.text('head')).toContain('Release notes')
+    expect(g.text('head')).toContain('Migrate billing')
     await g.wait(4000)
     expect(sendVoice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'd3' }), expect.anything(), expect.anything())
   })

@@ -1771,7 +1771,7 @@ export class GlassesController {
   private jumpToAsk(state: FleetState): boolean {
     if (state.phase !== 'ready' || Date.now() > this.jumpUntil) return false
     if (!state.threads.length && !state.others.length) return false // not loaded yet
-    if (!state.settings.alerts.openOnAsk || (this.screen !== 'list' && this.screen !== 'status') || this.recordingWaits) { this.jumpUntil = 0; return false }
+    if (!state.settings.alerts.openOnAsk || (this.screen !== 'list' && this.screen !== 'status') || this.recordingWaits || this.hold) { this.jumpUntil = 0; return false }
     this.jumpUntil = Math.min(this.jumpUntil, Date.now() + JUMP_WINDOW_MS)
     const next = this.waitingThreads()[0]
     if (!next) return false
@@ -2157,10 +2157,11 @@ export class GlassesController {
   }
 
   /**
-   * A recording waits to be sent: being made, paused, in review, or counting down. It goes to the
-   * screen it was made on, so leaving that screen would send it elsewhere or lose it.
+   * A recording waits to be sent: being made, paused or in review. It goes to the screen it was made on,
+   * so leaving that screen would send it elsewhere or lose it. Once it counts down its place is kept, so
+   * you can move on then.
    */
-  private get recordingWaits() { return this.recorder.busy || this.hold !== null }
+  private get recordingWaits() { return this.recorder.busy }
 
   /** While a recording waits, refuses to leave the screen and says why. */
   private staysForRecording(): boolean {

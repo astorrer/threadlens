@@ -240,21 +240,22 @@ describe('voice send grace period, through the controller', () => {
     expect(g.sendVoice).not.toHaveBeenCalled()
   })
 
-  it('a thread opened from the phone while the message waits does not open, nor redirect it', async () => {
+  it('opening another thread from the phone while the message waits does not redirect it', async () => {
     const g = setup()
     await g.start()
     await g.openFromPhone('a')
     await g.record()
     await g.input.tap()
-    expect(await g.openFromPhone('b')).toBe(false)
-    expect(g.peek.current?.id).toBe('a')
+    expect(await g.openFromPhone('b')).toBe(true)
+    expect(g.peek.current?.id).toBe('b')
     await g.input.swipe()
     await vi.advanceTimersByTimeAsync(0)
     expect(g.sendVoice).toHaveBeenCalledTimes(1)
     expect(g.sendVoice.mock.calls[0][0].id).toBe('a')
+    expect(g.peek.notice).toBe('● sent to Thread A')
   })
 
-  it('also when the countdown runs out on its own', async () => {
+  it('also when the countdown runs out on its own after switching threads', async () => {
     const g = setup()
     await g.start()
     await g.openFromPhone('a')
@@ -271,12 +272,13 @@ describe('voice send grace period, through the controller', () => {
     await g.openFromPhone('a')
     await g.record()
     await g.input.tap()
+    await g.openFromPhone('b')
     g.threads.delete('a') // e.g. a reconnect brought back a filtered list
     await g.input.swipe()
     await vi.advanceTimersByTimeAsync(0)
     expect(g.sendVoice).toHaveBeenCalledTimes(1)
     expect(g.sendVoice.mock.calls[0][0].id).toBe('a')
-    expect(g.peek.notice).toContain('● sent')
+    expect(g.peek.notice).toBe('● sent to Thread A')
   })
 
   it('if the server rejects the send because the thread is gone, that is shown', async () => {
