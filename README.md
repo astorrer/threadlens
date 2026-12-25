@@ -16,7 +16,7 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 1.2.0
+## What’s new in 1.2.1
 
 Since 1.0:
 
@@ -32,7 +32,7 @@ Since 1.0:
 - **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.
-- **Fixes.** A recording waiting to be sent stays with its thread or page, so it can’t go to the wrong place. Projects named “Project X” or “The Tests” can be named by voice. A reading that breaks off says so.
+- **Fixes.** A recording waiting to be sent stays with its thread or page, so it can’t go to the wrong place. Projects named “Project X” or “The Tests” can be named by voice. A reading that breaks off says so. The model list on Machines names who serves each model, so look-alike models from OpenRouter and similar providers no longer show as copies.
 
 [Earlier releases](CHANGELOG.md)
 

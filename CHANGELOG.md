@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.2.1
+
+- **The model list names who serves each model.** Under **Machines**, a model from OpenRouter or a similar provider shows the company serving it, the way T3 does, so look-alike models no longer show as copies. Models T3 marks old or unavailable are left out.
+
 ## 1.2.0
 
 The 1.1 updates together, with these fixes:
