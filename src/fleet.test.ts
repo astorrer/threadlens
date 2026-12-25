@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Fleet } from './fleet'
 import { DEFAULT_SETTINGS, newThreadFor, normalizeSettings, projectOn } from './settings'
 import type { Store } from './t3/session'
+import { network, NOW, t3Server } from '../test/t3Server'
 
 const memory = (): Store => {
   const data = new Map<string, string>()
@@ -133,5 +134,89 @@ describe('projects saved for another machine', () => {
     await fleet.updateNewThread('demo', { runtimeMode: 'auto' })
     expect(fleet.state.settings.newThreadByMachine.demo.projectId).toBe('scratch')
     fleet.machine('demo')!.stop()
+  })
+})
+
+describe('machines linked in T3', () => {
+  const SHELL = 'orchestration.subscribeShell'
+  const live = async (server: ReturnType<typeof t3Server>) => {
+    await vi.waitFor(() => server.push(SHELL, { kind: 'snapshot', snapshot: { threads: [], projects: [] } }))
+  }
+
+  async function linkedSetup(linked = true) {
+    const zen = t3Server('https://zen.tail.ts.net', 'zen', 'zen')
+    const dev = t3Server('https://dev.tail.ts.net', 'dev', 'dev')
+    const mac = t3Server('https://mac.tail.ts.net', 'mac', 'mac')
+    zen.handlers['peerLinks.names'] = () => ({ links: [
+      { environmentId: 'dev', label: 'dev' }, { environmentId: 'mac', label: 'mac' }, { environmentId: 'zen', label: 'zen' },
+    ] })
+    const store = memory()
+    const fleet = new Fleet(network(zen, dev, mac), store, 'test')
+    await fleet.init()
+    zen.codes.add('zen-code')
+    await fleet.pair('zen.tail.ts.net', 'zen-code', { linked })
+    await live(zen)
+    await vi.waitFor(() => expect(fleet.state.linked).toHaveLength(2))
+    const stop = () => { for (const m of fleet.state.machines) fleet.machine(m.id)?.stop() }
+    return { zen, dev, mac, fleet, store, stop }
+  }
+
+  it('pairs a linked machine at its Tailscale address, with the access of the one it came through', async () => {
+    const { zen, dev, fleet, store, stop } = await linkedSetup()
+    expect(fleet.state.linked.map(l => [l.id, l.viaLabel, l.problem])).toEqual([['dev', 'zen', undefined], ['mac', 'zen', undefined]])
+    zen.handlers['peerLinks.pairClient'] = ({ environmentId }: { environmentId: string }) => {
+      dev.codes.add('dev-code')
+      return { type: 'credential', environmentId, label: 'dev', urls: ['https://prod-9.t3coderelay.com', 'https://dev.tail.ts.net'], credential: 'dev-code', expiresAt: NOW }
+    }
+    await fleet.addLinked('dev')
+    expect(zen.calls.find(c => c.tag === 'peerLinks.pairClient')?.payload).toEqual({ environmentId: 'dev' })
+    // Paired like a code typed by hand, without the right to pair machines further.
+    expect(dev.exchanged).toEqual([{ code: 'dev-code', scope: 'orchestration:read orchestration:operate relay:read' }])
+    expect(fleet.state.machines.map(m => [m.id, m.route])).toEqual([['zen', 'Tailscale'], ['dev', 'Tailscale']])
+    expect(fleet.state.linked.map(l => l.id)).toEqual(['mac'])
+    const saved = JSON.parse((await store.get('t3g2.machines'))!) as Array<{ id: string; session: { origin: string } }>
+    expect(saved.map(r => [r.id, r.session.origin])).toEqual([['zen', 'https://zen.tail.ts.net'], ['dev', 'https://dev.tail.ts.net']])
+    stop()
+  })
+
+  it('says why T3 would not pair one, and lets it be tried again', async () => {
+    const { zen, fleet, stop } = await linkedSetup()
+    zen.handlers['peerLinks.pairClient'] = ({ environmentId }: { environmentId: string }) => (
+      { type: 'unsupported', environmentId, label: environmentId, urls: [], reason: environmentId === 'dev' ? 'link_access' : 'version' })
+    await fleet.addAllLinked()
+    expect(fleet.state.linked.map(l => [l.id, l.error])).toEqual([
+      ['dev', expect.stringMatching(/zen links to dev with less than full access/)],
+      ['mac', expect.stringMatching(/mac runs a T3 too old/)],
+    ])
+    zen.handlers['peerLinks.pairClient'] = () => { throw new Error('This environment is no longer linked to that one.') }
+    await fleet.addLinked('dev')
+    expect(fleet.state.linked[0].error).toBe('This environment is no longer linked to that one.')
+    zen.handlers['peerLinks.pairClient'] = ({ environmentId }: { environmentId: string }) => (
+      { type: 'credential', environmentId, label: 'dev', urls: ['https://10.0.0.5:3773'], credential: 'x', expiresAt: NOW })
+    await fleet.addLinked('dev')
+    expect(fleet.state.linked[0].error).toMatch(/Even Hub allows only those/)
+    stop()
+  })
+
+  it('does not spend the code on a server that turns out to be another machine', async () => {
+    const { zen, mac, fleet, stop } = await linkedSetup()
+    zen.handlers['peerLinks.pairClient'] = ({ environmentId }: { environmentId: string }) => {
+      mac.codes.add('code')
+      return { type: 'credential', environmentId, label: 'dev', urls: ['https://mac.tail.ts.net'], credential: 'code', expiresAt: NOW }
+    }
+    await fleet.addLinked('dev')
+    expect(fleet.state.linked[0].error).toMatch(/mac\.tail\.ts\.net is another machine \(mac\)/)
+    expect(mac.exchanged).toEqual([])
+    expect(fleet.state.machines.map(m => m.id)).toEqual(['zen'])
+    stop()
+  })
+
+  it('names the permission a pairing lacks, and asks T3 nothing', async () => {
+    const { zen, fleet, stop } = await linkedSetup(false)
+    expect(fleet.state.linked[0].problem).toMatch(/Pair zen again with Linked machines on/)
+    await fleet.addAllLinked()
+    await fleet.addLinked('nope')
+    expect(zen.calls.some(c => c.tag === 'peerLinks.pairClient')).toBe(false)
+    stop()
   })
 })

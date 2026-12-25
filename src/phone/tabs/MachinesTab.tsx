@@ -4,7 +4,7 @@ import { ListItem } from 'even-toolkit/web/list-item'
 import { StatusDot } from 'even-toolkit/web/status-dot'
 import { IcGuideChevronSmallDrillDown } from 'even-toolkit/web/icons/svg-icons'
 import { CANDIDATE_ORIGINS } from '../../config'
-import type { ConnectOffer, Fleet, FleetState, FoundMachine } from '../../fleet'
+import type { ConnectOffer, Fleet, FleetState, FoundMachine, LinkedMachine } from '../../fleet'
 import type { DiagStep } from '../../t3/diagnose'
 import { newThreadFor, projectOn, RUNTIME_MODES, type RuntimeMode } from '../../settings'
 import { DEMO_ID } from '../../t3/demo'
@@ -56,6 +56,35 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
       </Row>
       {readOnly && <div className="px-4 py-3 text-[13px] text-negative">This machine is paired read-only, so the glasses can watch but not send. Pair it again with operate access.</div>}
     </>
+  )
+}
+
+/** Machines linked in T3 to a paired one: each can be added with a pairing code T3 makes for it. */
+function LinkedMachines({ fleet, linked }: { fleet: Fleet; linked: LinkedMachine[] }) {
+  if (!linked.length) return null
+  const addable = linked.filter(l => !l.problem)
+  const busy = linked.some(l => l.adding)
+  return (
+    <Section
+      label={linked.length === 1 ? '1 linked machine found' : `${linked.length} linked machines found`}
+      action={addable.length > 1 ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => void fleet.addAllLinked()}>Add all</Button> : undefined}
+      note="Linked to a paired machine in T3. Adding one pairs it with this phone at its own address, with the same access as the machine it is linked to."
+    >
+      {linked.map(l => (
+        <div key={l.id} className="flex items-center gap-4 bg-surface p-4">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] tracking-[-0.15px]">{l.label}</span>
+            <span className="mt-1 block text-[13px] text-text-dim">Linked to {l.viaLabel}</span>
+            {(l.problem ?? l.error) && <span className="mt-1 block text-[13px] text-negative">{l.problem ?? l.error}</span>}
+          </span>
+          {!l.problem && (
+            <Button size="sm" disabled={l.adding} aria-label={`Add ${l.label}`} onClick={() => void fleet.addLinked(l.id)}>
+              {l.adding ? 'Adding…' : l.error ? 'Try again' : 'Add'}
+            </Button>
+          )}
+        </div>
+      ))}
+    </Section>
   )
 }
 
@@ -141,6 +170,7 @@ export function MachinesTab({ fleet, state }: { fleet: Fleet; state: FleetState 
           : <ListItem title="Add a machine or another address" onPress={() => setAddOpen(true)} />}
         {!fleet.demoActive && <ListItem title="Try the demo" subtitle="Sample threads, no server needed" onPress={() => void fleet.startDemo()} />}
       </Section>
+      <LinkedMachines fleet={fleet} linked={state.linked} />
       {removing && (
         <ConfirmSheet
           title={removing.id === DEMO_ID ? 'Remove the demo?' : `Remove ${removing.label}?`}

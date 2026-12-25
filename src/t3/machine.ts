@@ -16,6 +16,7 @@ import { speechCache, speechKey, type SpeechCache } from '../audio/speechCache'
 import { allTimings, chooseSpeech, readCatalog, readTimings, startSpeech, type SpeechCatalog, type SpeechChoice, type SpokenWord, type SynthesisProvider } from './readAloud'
 import type { SpeechAudio } from '../audio/speaker'
 import type { ReadAloudSettings } from '../settings'
+import { listPeerLinks, type PeerLink } from './peerLinks'
 import { reachable, routeName, type Routes } from './routes'
 import { sessionExpired, type Session } from './session'
 import { applyShellItem, emptyShell, type ShellItem, type ShellState } from './shellStore'
@@ -108,6 +109,8 @@ export class Machine {
   private configCache: Promise<ServerConfig> | null = null
   private watched = new Map<string, Watched>()
   insights: Insights = emptyInsights()
+  /** Machines linked to this one in T3, read again on every (re)connection. Empty on servers without links. */
+  peerLinks: PeerLink[] = []
   private insightAt: Partial<Record<keyof Insights, number>> = {}
 
   private checking = false
@@ -149,6 +152,7 @@ export class Machine {
         this.onChange()
       },
       onState: state => {
+        if (state === 'live' && this.link !== 'live') void this.loadPeerLinks()
         this.link = state
         if (state !== 'live') this.firstSnapshot = true
         if (state === 'live') this.lastLive = Date.now()
@@ -181,6 +185,15 @@ export class Machine {
         this.switchRoute(alternate, session)
       }
     } finally { this.checking = false }
+  }
+
+  /** Asks for this machine's links. Quiet on failure: older servers have no `peerLinks` at all. */
+  async loadPeerLinks() {
+    const session = this.session
+    const links = await listPeerLinks(this.net, session)
+    if (this.stopped || session !== this.session) return
+    this.peerLinks = links.filter(link => link.environmentId !== this.id)
+    this.onChange()
   }
 
   private rejected() {

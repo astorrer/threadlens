@@ -8,6 +8,7 @@ import { askingFirst } from './t3/pinned'
 import { DEMO_ID, DEMO_PAGE_THREAD, DemoMachine } from './t3/demo'
 import { Machine, type LinkState, type MachineRecord } from './t3/machine'
 import { parsePairing, permissionsOf, type PairPermissions } from './t3/pairing'
+import { linkOrigin, linkProblem, pairClient, unsupportedText } from './t3/peerLinks'
 import { pairRoutes, routeName } from './t3/routes'
 import { sessionExpired, type Store } from './t3/session'
 import type { PinnedThread } from './t3/types'
@@ -25,6 +26,20 @@ export interface MachineView {
   threadCount: number
   /** Turned off: paired but not connected, so its threads and stats are left out everywhere. */
   off: boolean
+}
+
+/** A machine linked in T3 to a paired one, that this phone has not paired yet. */
+export interface LinkedMachine {
+  id: string
+  label: string
+  /** The paired machine it is linked to, which hands out its pairing code. */
+  viaId: string
+  viaLabel: string
+  /** Why it can't be added from here, before asking T3. */
+  problem?: string
+  /** Why the last try to add it failed. It can be tried again. */
+  error?: string
+  adding: boolean
 }
 
 export interface ConnectOffer { id: string; label: string; origin: string; permissions: PairPermissions }
@@ -46,6 +61,8 @@ export interface FleetState {
   threads: PinnedThread[]
   /** Open threads that are not pinned, newest first, across every machine. */
   others: PinnedThread[]
+  /** Machines linked in T3 to the paired ones, not paired here yet. */
+  linked: LinkedMachine[]
   settings: NewThreadSettings
   notice: string | null
 }
@@ -60,13 +77,16 @@ const DEMO_KEY = 't3g2.demo'
 
 /** Every paired T3 server, merged into one pinned list, plus the defaults for starting new threads. */
 export class Fleet {
-  state: FleetState = { phase: 'loading', machines: [], offMachines: [], defaultMachineId: null, threads: [], others: [], settings: DEFAULT_SETTINGS, notice: null }
+  state: FleetState = { phase: 'loading', machines: [], offMachines: [], defaultMachineId: null, threads: [], others: [], linked: [], settings: DEFAULT_SETTINGS, notice: null }
   private machines = new Map<string, Machine>()
   /** Paired machines that are turned off. They are not started. */
   private offRecords = new Map<string, MachineRecord>()
   private listeners = new Set<Listener>()
   private openHandler: OpenHandler | null = null
   private flush: ReturnType<typeof setTimeout> | undefined
+  /** Why adding a linked machine last failed, by its environment ID. */
+  private linkErrors = new Map<string, string>()
+  private linkAdding = new Set<string>()
 
   constructor(
     private readonly net: Net,
@@ -184,9 +204,13 @@ export class Fleet {
 
   get demoActive() { return this.machines.has(DEMO_ID) }
 
-  async pair(host: string, code: string, permissions?: PairPermissions) {
+  /** Pairs a machine. With `expectedEnvironmentId`, refuses (before spending the code) a server that is another machine. */
+  async pair(host: string, code: string, permissions?: PairPermissions, expectedEnvironmentId?: string) {
     const target = parsePairing(host, code)
     const descriptor = await findServer(this.net, target.origin)
+    if (expectedEnvironmentId && descriptor.environmentId !== expectedEnvironmentId) {
+      throw new Error(`${new URL(target.origin).host} is another machine (${descriptor.label}), not the one linked.`)
+    }
     const session = await exchangePairing(this.net, target, this.clientLabel, permissions)
     const id = descriptor.environmentId
     const previous = this.machines.get(id)?.record ?? this.offRecords.get(id)
@@ -219,6 +243,56 @@ export class Fleet {
       found.push({ origin: hit.origin, label: hit.descriptor.label, os: hit.descriptor.platform?.os ?? '' })
     }
     return found
+  }
+
+  /**
+   * Pairs a machine linked in T3 to a paired one: that machine asks T3 for a one-time pairing code, which
+   * is then paired like a code typed by hand, at the linked machine's own address and with the same access.
+   */
+  async addLinked(id: string) {
+    const link = this.state.linked.find(l => l.id === id)
+    const via = link && this.machines.get(link.viaId)
+    if (!link || !via || this.linkAdding.has(id)) return
+    this.linkAdding.add(id)
+    this.linkErrors.delete(id)
+    this.recompute(true)
+    try {
+      const result = await pairClient(this.net, via.session, id)
+      if (result.type !== 'credential') throw new Error(unsupportedText(result.reason, result.label || link.label, via.record.label))
+      const origin = linkOrigin(result.urls)
+      if (!origin) throw new Error(`${link.label} has no Tailscale (.ts.net) or T3 Connect address, and Even Hub allows only those.`)
+      // The same access as the machine it came through, but not the right to pair further machines.
+      const permissions = { ...permissionsOf(via.session.scope), linked: false }
+      await this.pair(origin, result.credential, permissions, id)
+    } catch (error) {
+      this.linkErrors.set(id, error instanceof Error ? error.message : String(error))
+    } finally {
+      this.linkAdding.delete(id)
+      this.recompute(true)
+    }
+  }
+
+  /** Adds every linked machine that can be added from here, one after another. */
+  async addAllLinked() {
+    for (const link of this.state.linked.filter(l => !l.problem)) await this.addLinked(link.id)
+  }
+
+  private linkedMachines(): LinkedMachine[] {
+    const paired = new Set([...this.machines.keys(), ...this.offRecords.keys()])
+    const found = new Map<string, LinkedMachine>()
+    for (const machine of this.machines.values()) {
+      for (const link of machine.peerLinks) {
+        if (paired.has(link.environmentId)) continue
+        const problem = linkProblem(link, { label: machine.record.label, scope: machine.session.scope })
+        const known = found.get(link.environmentId)
+        // Through a machine that can add it, when several know it.
+        if (known && (!known.problem || problem)) continue
+        found.set(link.environmentId, { id: link.environmentId, label: link.label, viaId: machine.id, viaLabel: machine.record.label, problem, adding: false })
+      }
+    }
+    return [...found.values()].map(l => ({
+      ...l, error: this.linkErrors.get(l.id), adding: this.linkAdding.has(l.id),
+    }))
   }
 
   /** Machines paired over Tailscale whose T3 Connect address could be added as a fallback, with the access to ask for. */
@@ -419,6 +493,7 @@ export class Fleet {
         phase: this.state.phase === 'loading' && !immediate ? 'loading' : machines.length || this.offRecords.size ? 'ready' : 'unpaired',
         threads,
         others,
+        linked: this.linkedMachines(),
         machines: machines.map(m => ({
           id: m.id, label: m.record.label, host: new URL(m.session.origin).host, link: m.link, error: m.error,
           route: routeName(m.session.origin), automatic: !!m.record.alternate,
