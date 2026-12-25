@@ -79,6 +79,14 @@ export function newThreadFor(settings: NewThreadSettings, machineId: string | un
   return own ? { ...settings, ...own } : settings
 }
 
+/**
+ * A project saved for one machine may not exist on another (1.0.0 kept one project for all): there, start
+ * the thread with no project. With no project list yet (still loading), keep it.
+ */
+export function projectOn(projectId: string, projects: { id: string }[]): string {
+  return projectId === 'scratch' || !projects.length || projects.some(p => p.id === projectId) ? projectId : 'scratch'
+}
+
 export type ReadAloudProvider = 'local' | 'xai' | 'openrouter' | 'elevenlabs'
 
 export interface ReadAloudSettings {

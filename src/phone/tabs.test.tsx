@@ -311,6 +311,14 @@ describe('Machines', () => {
     expect(fleet.state.settings.projectId).toBe(DEFAULT_SETTINGS.projectId)
   })
 
+  it("shows No project when the saved project isn't on this machine", async () => {
+    await openTab('Machines')
+    await fleet.updateSettings({ projectId: 'elsewhere' })
+    fireEvent.click(screen.getByRole('button', { name: /Demo/ }))
+    const line = (await screen.findByText('Project', { selector: 'span' })).parentElement!.parentElement!
+    expect(within(line).getByRole('button').textContent).toContain('No project')
+  })
+
   /** The real client against a pretend T3 server, starting unpaired. */
   async function unpaired() {
     const server = t3Server()

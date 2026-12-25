@@ -1,5 +1,5 @@
 import type { Net } from './net'
-import { DEFAULT_SETTINGS, loadSettings, newThreadFor, normalizePages, pagePrompt, readAloudFor, saveSettings, UPDATE_RULE, threadPageId, type NewThreadDefaults, type NewThreadSettings, type Page, type PageUpdates, type ReadAloudSettings, type ThreadPage } from './settings'
+import { DEFAULT_SETTINGS, loadSettings, newThreadFor, normalizePages, projectOn, pagePrompt, readAloudFor, saveSettings, UPDATE_RULE, threadPageId, type NewThreadDefaults, type NewThreadSettings, type Page, type PageUpdates, type ReadAloudSettings, type ThreadPage } from './settings'
 import { CANDIDATE_ORIGINS } from './config'
 import { diagnose, type DiagStep } from './t3/diagnose'
 import { exchangePairing, fetchConnectOrigin, fetchDescriptor, findServer, sessionIdForRemoval, type Descriptor } from './t3/http'
@@ -333,7 +333,9 @@ export class Fleet {
     const machine = this.defaultMachine
     if (!machine) throw new Error('No T3 machine paired.')
     const title = `Glasses page: ${description.slice(0, 40)}`
-    const threadId = await machine.launch({ settings: newThreadFor(this.state.settings, machine.id), title, text: `${pagePrompt(updates)}\n\n${description}` })
+    const base = newThreadFor(this.state.settings, machine.id)
+    const settings = { ...base, projectId: projectOn(base.projectId, machine.projects()) }
+    const threadId = await machine.launch({ settings, title, text: `${pagePrompt(updates)}\n\n${description}` })
     await this.addPage({ id: threadPageId(machine.id, threadId), machineId: machine.id, threadId, title: description.slice(0, 24), updates })
   }
 
@@ -386,7 +388,8 @@ export class Fleet {
   async updateNewThread(machineId: string, patch: Partial<NewThreadDefaults>) {
     const settings = this.state.settings
     const { projectId, instanceId, model, runtimeMode } = newThreadFor(settings, machineId)
-    const own = { projectId, instanceId, model, runtimeMode, ...patch }
+    // Not another machine's project: only one this machine has.
+    const own = { projectId: projectOn(projectId, this.machines.get(machineId)?.projects() ?? []), instanceId, model, runtimeMode, ...patch }
     await this.updateSettings({ newThreadByMachine: { ...settings.newThreadByMachine, [machineId]: own } })
   }
 
