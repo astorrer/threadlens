@@ -182,7 +182,9 @@ export class Speaker {
     try {
       next = await source()
     } catch (error) {
-      if (mine === this.generation) this.set('idle', 'failed')
+      // Stopped or replaced meanwhile: that wins, and this failure no longer matters.
+      if (mine !== this.generation) return
+      this.set('idle', 'failed')
       throw error
     }
     if (mine !== this.generation) { next.release?.(); return }

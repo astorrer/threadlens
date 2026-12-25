@@ -89,6 +89,27 @@ describe('Speaker start', () => {
   })
 })
 
+describe('Speaker stopped while the voice is made', () => {
+  it('ends quietly when the source then fails, so no stale error is shown', async () => {
+    const s = new Speaker()
+    let fail!: () => void
+    const slow = () => new Promise<never>((_, reject) => { fail = () => reject(new Error('Cannot reach T3')) })
+    const reading = s.speak('reply', 'hello', slow)
+    await Promise.resolve()
+    s.stop()
+    fail()
+    await expect(reading).resolves.toBeUndefined()
+    expect(s.lastEnd).toBe('stopped')
+  })
+
+  it('still fails loudly when nothing stopped it', async () => {
+    const s = new Speaker()
+    await expect(s.speak('reply', 'hello', async () => { throw new Error('Cannot reach T3') })).rejects.toThrow('Cannot reach T3')
+    expect(s.state).toBe('idle')
+    expect(s.lastEnd).toBe('failed')
+  })
+})
+
 describe('Speaker rate', () => {
   it('is set again when a source resets it, with one listener however many replies are read', async () => {
     const listen = vi.spyOn(FakeAudio.prototype, 'addEventListener')

@@ -910,6 +910,95 @@ describe('review before sending', () => {
   })
 })
 
+describe('leaving while a recording waits', () => {
+  /** Holds, speaks and lets go: with reviewing on, the recording waits for a tap. */
+  async function record(g: Awaited<ReturnType<typeof glasses>>) {
+    await g.press()
+    await g.speak()
+    await g.release()
+  }
+
+  it('stays in the thread, so the tap sends it where it was recorded', async () => {
+    const g = await glasses({ settings: { reviewBeforeSend: true, sendDelay: 0 } })
+    vi.spyOn(g.demo(), 'transcribe').mockResolvedValue('Ship it on Friday')
+    const sent = vi.spyOn(g.demo(), 'sendText')
+    await g.open('Release notes')
+    const openOther = g.menuItem('Open: Migrate billing to v2 API') // picked from a menu opened before
+    await record(g)
+    expect(g.menu().some(name => name?.startsWith('Open:'))).toBe(false)
+    await openOther()
+    expect(g.text('status')).toContain('Send or discard the recording first.')
+    expect(g.text('head')).toContain('Release notes')
+    await g.tap()
+    expect(sent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'd3' }), expect.stringContaining('Ship it on Friday'))
+  })
+
+  it('stays on a page, for another page or a new one, and sends to the page', async () => {
+    const g = await glasses({ settings: { reviewBeforeSend: true, sendDelay: 0 } })
+    vi.spyOn(g.demo(), 'transcribe').mockResolvedValue('Add the staging deploys')
+    const sent = vi.spyOn(g.demo(), 'sendText')
+    const launch = vi.spyOn(g.demo(), 'launch')
+    await g.pick('PRs & deploys')
+    const threads = g.menuItem('Threads')
+    const newPage = g.menuItem('New page by voice')
+    await record(g)
+    expect(g.menu()).not.toContain('Threads')
+    expect(g.menu()).not.toContain('New page by voice')
+    expect(g.menu()).toEqual(expect.arrayContaining(['Send recording', 'Discard recording']))
+    await threads()
+    expect(g.text('status')).toContain('Send or discard the recording first.')
+    await newPage()
+    expect(g.text('body')).toContain('PRs waiting on review')
+    await g.tap()
+    expect(launch).not.toHaveBeenCalled()
+    expect(sent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'p1' }), expect.stringContaining('Add the staging deploys'))
+  })
+
+  it('stays while the send counts down', async () => {
+    const g = await glasses({ settings: { sendDelay: 3 } })
+    const sendVoice = vi.spyOn(g.demo(), 'sendVoice')
+    vi.spyOn(g.demo(), 'transcribe').mockResolvedValue(null)
+    await g.open('Release notes')
+    const openOther = g.menuItem('Open: Migrate billing to v2 API')
+    await record(g)
+    expect(g.text('status')).toContain('sending in')
+    await openOther()
+    expect(g.text('head')).toContain('Release notes')
+    await g.wait(4000)
+    expect(sendVoice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'd3' }), expect.anything(), expect.anything())
+  })
+
+  it('offers Send and Discard in review with reading aloud off', async () => {
+    const g = await glasses({ settings: { reviewBeforeSend: true, sendDelay: 0 } })
+    vi.spyOn(g.demo(), 'transcribe').mockResolvedValue('Ship it on Friday')
+    const sent = vi.spyOn(g.demo(), 'sendText')
+    await g.open('Release notes')
+    await record(g)
+    expect(g.menu()).not.toContain('Record hands-free')
+    expect(g.menu().slice(0, 2)).toEqual(['Send recording', 'Discard recording'])
+    await g.pick('Send recording')
+    expect(sent).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the new thread screen', () => {
+  it('does not show the default model of a machine no longer chosen', async () => {
+    const g = await glasses()
+    const demo = g.demo()
+    let answer!: () => void
+    const real = demo.config.bind(demo)
+    vi.spyOn(demo, 'config').mockImplementation(() => new Promise(resolve => { answer = () => void real().then(c => resolve({ ...c, defaultModel: { instanceId: 'demo', model: 'stale-model' } })) }))
+    await g.tap() // + New thread
+    // Another machine is chosen while this one's setup is read.
+    const other = vi.spyOn(g.fleet, 'defaultMachine', 'get').mockReturnValue({} as never)
+    answer()
+    await g.wait(100)
+    other.mockRestore()
+    await g.down()
+    expect(g.screen()).not.toContain('stale-model')
+  })
+})
+
 describe('naming a project', () => {
   /** Holds, says `words` and lets go. */
   async function say(g: Awaited<ReturnType<typeof glasses>>, words: string | null) {
@@ -1128,6 +1217,27 @@ describe('hearing a recording before it is sent', () => {
     vi.spyOn(g.demo(), 'speech').mockRejectedValue(new Error('Download a voice model.'))
     await g.pick('Hear recording')
     expect(g.text('status')).toContain('Download a voice model.')
+  })
+
+  it('says so when your recording breaks off while it is heard', async () => {
+    const { g, sent } = await recorded()
+    await g.down()
+    player().dispatchEvent(new Event('error'))
+    await g.wait(400)
+    expect(g.text('status')).toContain('The reading broke off.')
+    await g.tap()
+    expect(sent).toHaveBeenCalledOnce()
+    function player() { return (speaker as unknown as { audio: FakeAudio }).audio }
+  })
+
+  it('says so when a reply breaks off while it is read', async () => {
+    const g = await glasses()
+    await g.open('Release notes')
+    void speaker.speak('reply', 'The tests pass.', async () => ({ url: 'http://t3/reply.mp3', rate: 1 }))
+    await g.wait(100)
+    ;(speaker as unknown as { audio: FakeAudio }).audio.dispatchEvent(new Event('error'))
+    await g.wait(400)
+    expect(g.text('status')).toContain('The reading broke off.')
   })
 
   it('needs reading aloud to be on; without it a swipe only scrolls', async () => {

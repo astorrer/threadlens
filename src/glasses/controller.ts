@@ -5,7 +5,7 @@ import type {
   OsEventTypeList as EventType,
 } from '@evenrealities/even_hub_sdk'
 import { holdInput, startSendHold, type SendHold } from '../audio/hold'
-import { speaker } from '../audio/speaker'
+import { speaker, type SpeakerState } from '../audio/speaker'
 import { MemoryStore, SpeechCache } from '../audio/speechCache'
 import { speechText } from '../t3/readAloud'
 import { followTop, lineMap, offsetAtLine, type LineOf } from './follow'
@@ -132,6 +132,9 @@ const MENU_READ_HERE = 71
 const MENU_STOP_READING = 72
 const MENU_AUTO_READ = 73
 const MENU_HEAR = 74
+/** Why the screen did not change: a recording waits to be sent or discarded. */
+const STAY_TEXT = 'Send or discard the recording first.'
+const BROKE_TEXT = 'The reading broke off.'
 /** A double tap this soon after the menu or a notification came or went was meant for that, not for us. */
 const COVERED_MS = 1000
 /** What is at hand right now keeps its place at the top of the menu, and is not remembered as the last pick. */
@@ -277,6 +280,8 @@ export class GlassesController {
   /** The recording is being played back, and what the status row says about that. */
   private hearing = false
   private hearNote: string | null = null
+  /** The speaker's state when last seen, to tell a reading that broke off from one that never started. */
+  private speakerWas: SpeakerState = 'idle'
   /** Bumped by every start and stop, so words that arrive after a stop are not read. */
   private hearRun = 0
   /** The words for the recording under review, and how much of it they cover. */
@@ -706,7 +711,7 @@ export class GlassesController {
       { slot: 'body', x: 0, y: rowY(1), w: width, h: rowsH(LIST_ROWS), text: dim, brightness: 1 },
       { slot: 'selected', x: 0, y: rowY(1), w: width, h: rowsH(LIST_ROWS), text: bright, brightness: BRIGHT },
       ...(bar.thumb ? this.barBoxes(bar, rowY(1), rowsH(LIST_ROWS)) : []),
-    ], listMenu(this.alertMenu(), this.undoMenu(), actions, this.pageMenu(), [[MENU_NEW_PAGE, 'New page by voice']]), head.images)
+    ], listMenu(this.alertMenu(), this.undoMenu(), actions, this.pageMenu(), this.newPageMenu()), head.images)
   }
 
   // --- pages -------------------------------------------------------------------------------
@@ -757,6 +762,7 @@ export class GlassesController {
 
   /** Menu entries that switch page. The one on screen is left out: the header dots already show it. */
   private pageMenu(): Array<[number, string]> {
+    if (this.recordingWaits) return []
     return this.pages.map((page, i): [Page, number] => [page, MENU_PAGE + i])
       // A machine's threads, opened from its card, are neither the cards nor the full list: offer both.
       .filter(([page]) => page !== this.page || this.scope)
@@ -773,7 +779,7 @@ export class GlassesController {
   private get onCards() { return this.page === 'dashboard' && !this.scope }
 
   private switchPage(page: Page) {
-    if (!this.pages.includes(page)) return
+    if (!this.pages.includes(page) || this.staysForRecording()) return
     if (this.page && page !== this.page) this.stopReadingFrom(`page:${this.page}`)
     this.card = ''
     this.choosing = false
@@ -1176,7 +1182,7 @@ export class GlassesController {
     // The firmware takes 10 items: one for reading (auto-read is in the thread menu and on the phone), and one for a waiting thread, taking from the page switches.
     const read = this.readMenu().slice(0, 1)
     const waiting = this.waitingMenu()
-    return this.drawPage(`tpage:${page}`, title, lines, reading === null ? null : 'reading', status, [...read, ...this.voiceMenu(), ...this.alertMenu(), ...waiting, [MENU_PAGE_REFRESH, 'Update this page'], ...this.pageMenu().slice(0, Math.max(0, 6 - read.length - waiting.length)), [MENU_NEW_PAGE, 'New page by voice']], slot)
+    return this.drawPage(`tpage:${page}`, title, lines, reading === null ? null : 'reading', status, [...read, ...this.voiceMenu(), ...this.alertMenu(), ...waiting, [MENU_PAGE_REFRESH, 'Update this page'], ...this.pageMenu().slice(0, Math.max(0, 6 - read.length - waiting.length)), ...this.newPageMenu()], slot)
   }
 
   /** The picture for a page's SVG: drawn once per distinct SVG, shown when ready. */
@@ -1278,7 +1284,7 @@ export class GlassesController {
    * they are mid-recording or sending, which a tap on the phone must not throw away.
    */
   private async openFromPhone(machineId: string, threadId: string): Promise<boolean> {
-    if (this.recorder.busy || this.sending) return false
+    if (this.recordingWaits || this.sending) return false
     const thread = this.fleet.machine(machineId)?.thread(threadId)
     if (!thread) return false
     this.answer = null
@@ -1300,6 +1306,7 @@ export class GlassesController {
 
   /** `answer`: also open its first question or approval, once it loads. */
   private async open(thread: PinnedThread, answer = false) {
+    if (this.staysForRecording()) return
     this.closeThreadStream()
     this.closePageStream()
     this.unwatchAll()
@@ -1351,6 +1358,8 @@ export class GlassesController {
 
   /** The status row: recording beats notices beats live activity beats the scroll hint. */
   private statusRow(busy: boolean): { text: string; brightness: number } {
+    // Said over the recording's own row, which would otherwise hide it.
+    if (this.notice === STAY_TEXT && this.recordingWaits) return { text: STAY_TEXT, brightness: BRIGHT }
     if (this.recorder.paused && this.canHear) {
       const at = `□ ${clock(this.recorder.elapsedMs)}   `
       if (this.hearNote) return { text: clipWidth(at + this.hearNote, FULL_W), brightness: BRIGHT }
@@ -1572,6 +1581,7 @@ export class GlassesController {
   // --- compose -----------------------------------------------------------------------------
 
   private async openCompose(kind: 'thread' | 'page' = 'thread') {
+    if (this.staysForRecording()) return
     this.composeKind = kind
     this.composeSession++
     this.closeThreadStream()
@@ -1584,6 +1594,8 @@ export class GlassesController {
     const machine = this.fleet.defaultMachine
     if (machine && !newThreadFor(this.fleet.state.settings, machine.id).model) {
       const config = await machine.config().catch(() => null)
+      // Another machine was chosen meanwhile: its own default comes from cycleComposeMachine.
+      if (this.fleet.defaultMachine !== machine) return
       this.composeModel = config?.defaultModel?.model ?? ''
       if (this.screen === 'compose') await this.renderCompose()
     }
@@ -1714,6 +1726,7 @@ export class GlassesController {
   private followAlert(): boolean {
     const alert = this.activeAlert()
     if (!alert?.action) return false
+    if (this.staysForRecording()) return true
     this.alert = null
     clearTimeout(this.alertTimer)
     if (alert.action === 'usage') {
@@ -1729,6 +1742,7 @@ export class GlassesController {
 
   /** While an alert shows, the menu offers to open what it is about. */
   private alertMenu(): Array<[number, string]> {
+    if (this.recordingWaits) return []
     const alert = this.activeAlert()
     return alert?.action ? [[MENU_OPEN_ALERT, alert.action === 'usage' ? 'Open Usage' : `Open: ${alert.text.replace(/^\S+\s/, '')}`]] : []
   }
@@ -1741,6 +1755,7 @@ export class GlassesController {
 
   /** In a thread or on your own page: a way to the next thread that waits on you. An alert offers its own. */
   private waitingMenu(): Array<[number, string]> {
+    if (this.recordingWaits) return []
     const next = this.activeAlert()?.action ? undefined : this.waitingThreads()[0]
     if (!next) return []
     let slot = this.offeredWaiting.indexOf(keyOf(next))
@@ -1758,7 +1773,7 @@ export class GlassesController {
   private jumpToAsk(state: FleetState): boolean {
     if (state.phase !== 'ready' || Date.now() > this.jumpUntil) return false
     if (!state.threads.length && !state.others.length) return false // not loaded yet
-    if (!state.settings.alerts.openOnAsk || (this.screen !== 'list' && this.screen !== 'status') || this.recorder.busy || this.hold) { this.jumpUntil = 0; return false }
+    if (!state.settings.alerts.openOnAsk || (this.screen !== 'list' && this.screen !== 'status') || this.recordingWaits) { this.jumpUntil = 0; return false }
     this.jumpUntil = Math.min(this.jumpUntil, Date.now() + JUMP_WINDOW_MS)
     const next = this.waitingThreads()[0]
     if (!next) return false
@@ -2019,11 +2034,16 @@ export class GlassesController {
   /** The speaker started, finished or was stopped: keep the screen in step, and read what is queued next. */
   private onSpeaker() {
     clearInterval(this.followTimer)
+    const was = this.speakerWas
+    this.speakerWas = speaker.state
     if (speaker.state === 'playing' && this.follow) this.followTimer = setInterval(() => this.scheduleRender(), 400)
     if (speaker.state === 'idle') {
       const { hearing } = this
       this.hearing = false
-      if (hearing) this.hearNote = null
+      // It broke off after it had started: say so. One that fails to load throws, and that is shown already.
+      const broke = speaker.lastEnd === 'failed' && (was === 'playing' || was === 'paused')
+      if (hearing) this.hearNote = broke ? BROKE_TEXT : null
+      else if (broke) void this.showNotice(BROKE_TEXT, 4000)
       this.follow = null
       this.readingOrigin = null
       if (speaker.lastEnd === 'stopped' && !hearing) this.readQueue = [] // hearing a recording keeps the replies waiting after it
@@ -2134,8 +2154,26 @@ export class GlassesController {
   private voiceMenu(): Array<[number, string]> {
     if (this.hold) return [[MENU_CANCEL_SEND, 'Cancel voice send']]
     if (this.recorder.paused && this.canHear) return [[MENU_SEND_NOW, 'Send recording'], [MENU_HEAR, 'Hear recording'], [MENU_DISCARD, 'Discard recording']]
-    if (this.latched && this.recorder.busy) return [[MENU_SEND_NOW, 'Send recording'], [MENU_DISCARD, 'Discard recording']]
+    if (this.recorder.paused || (this.latched && this.recorder.busy)) return [[MENU_SEND_NOW, 'Send recording'], [MENU_DISCARD, 'Discard recording']]
     return [[MENU_RECORD, 'Record hands-free']]
+  }
+
+  /**
+   * A recording waits to be sent: being made, paused, in review, or counting down. It goes to the
+   * screen it was made on, so leaving that screen would send it elsewhere or lose it.
+   */
+  private get recordingWaits() { return this.recorder.busy || this.hold !== null }
+
+  /** While a recording waits, refuses to leave the screen and says why. */
+  private staysForRecording(): boolean {
+    if (!this.recordingWaits) return false
+    void this.showNotice(STAY_TEXT, 3000)
+    return true
+  }
+
+  /** Starting a new page leaves the screen: not offered while a recording waits. */
+  private newPageMenu(): Array<[number, string]> {
+    return this.recordingWaits ? [] : [[MENU_NEW_PAGE, 'New page by voice']]
   }
 
   private async startHandsFree() {
