@@ -6,7 +6,7 @@ import { IcGuideChevronSmallDrillDown } from 'even-toolkit/web/icons/svg-icons'
 import { CANDIDATE_ORIGINS } from '../../config'
 import type { ConnectOffer, Fleet, FleetState, FoundMachine } from '../../fleet'
 import type { DiagStep } from '../../t3/diagnose'
-import { newThreadFor, RUNTIME_MODES, type RuntimeMode } from '../../settings'
+import { newThreadFor, projectOn, RUNTIME_MODES, type RuntimeMode } from '../../settings'
 import { DEMO_ID } from '../../t3/demo'
 import { SCRATCH } from '../../t3/launch'
 import type { ServerConfig } from '../../t3/serverConfig'
@@ -31,13 +31,14 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
     ...(config?.models ?? []).map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `${m.name} · ${m.provider}` })),
   ], [config])
   if (!machine) return null
-  const projectOptions = [{ value: SCRATCH, label: 'No project' }, ...machine.projects().map(p => ({ value: p.id, label: p.title }))]
+  const projects = machine.projects()
+  const projectOptions = [{ value: SCRATCH, label: 'No project' }, ...projects.map(p => ({ value: p.id, label: p.title }))]
   const readOnly = state.machines.some(m => m.id === machineId && !m.canOperate)
   return (
     <>
       <div className="px-4 pt-3 text-[13px] text-text-dim">New threads from the glasses</div>
       <Row label="Project">
-        <Select title="Project" value={s.projectId} options={projectOptions} onValueChange={projectId => void fleet.updateNewThread(machineId, { projectId })} />
+        <Select title="Project" value={projectOn(s.projectId, projects)} options={projectOptions} onValueChange={projectId => void fleet.updateNewThread(machineId, { projectId })} />
       </Row>
       <Row label="Model" hint={configError ? `Couldn't load models: ${configError}` : undefined}>
         <Select title="Model"

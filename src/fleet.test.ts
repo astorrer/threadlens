@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Fleet } from './fleet'
-import { DEFAULT_SETTINGS, newThreadFor, normalizeSettings } from './settings'
+import { DEFAULT_SETTINGS, newThreadFor, normalizeSettings, projectOn } from './settings'
 import type { Store } from './t3/session'
 
 const memory = (): Store => {
@@ -98,5 +98,40 @@ describe('Fleet.updateNewThread', () => {
     expect(newThreadFor(fleet.state.settings, 'mac')).toMatchObject({ projectId: 'shared' })
     expect(normalizeSettings(JSON.parse(JSON.stringify(fleet.state.settings))).newThreadByMachine.zen.projectId).toBe('firmware')
     expect(normalizeSettings({ newThreadByMachine: { x: { runtimeMode: 'nope', model: 3 } } }).newThreadByMachine.x).toEqual({ projectId: 'scratch', instanceId: '', model: '', runtimeMode: DEFAULT_SETTINGS.runtimeMode })
+  })
+})
+
+describe('projects saved for another machine', () => {
+  it('keeps a project the machine has, or one not known yet, and drops one it lacks', () => {
+    const projects = [{ id: 'web' }]
+    expect(projectOn('web', projects)).toBe('web')
+    expect(projectOn('scratch', projects)).toBe('scratch')
+    expect(projectOn('elsewhere', projects)).toBe('scratch')
+    expect(projectOn('elsewhere', [])).toBe('elsewhere')
+  })
+
+  it('makes a page with no project on a machine without the saved one', async () => {
+    const fleet = new Fleet(net, memory(), 'test')
+    await fleet.init()
+    await fleet.startDemo()
+    await fleet.updateSettings({ projectId: 'elsewhere' })
+    const machine = fleet.machine('demo')!
+    const launch = vi.spyOn(machine, 'launch')
+    await fleet.makePage('weather')
+    expect(launch.mock.calls[0][0].settings.projectId).toBe('scratch')
+    await fleet.updateSettings({ projectId: 'web' })
+    await fleet.makePage('news')
+    expect(launch.mock.calls[1][0].settings.projectId).toBe('web')
+    machine.stop()
+  })
+
+  it("doesn't copy another machine's project into a machine's own defaults", async () => {
+    const fleet = new Fleet(net, memory(), 'test')
+    await fleet.init()
+    await fleet.startDemo()
+    await fleet.updateSettings({ projectId: 'elsewhere' })
+    await fleet.updateNewThread('demo', { runtimeMode: 'auto' })
+    expect(fleet.state.settings.newThreadByMachine.demo.projectId).toBe('scratch')
+    fleet.machine('demo')!.stop()
   })
 })
