@@ -2,6 +2,14 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.2.2
+
+- **Threads with a long suggested reply open again.** The glasses refused the whole page of some finished threads, so they stayed on Loading…, would not scroll, and hold to talk lagged by seconds. Menu labels are now cut shorter, and a page the glasses still refuse is drawn without its menu, then without its pictures, and tries all of it again later.
+- **A slow link no longer freezes the screen.** A call the glasses never answer no longer holds up the next, a text they miss is sent again, and a thread that takes too long to load is asked for again.
+- **Quiet threads are no longer downloaded every 4 seconds**, and holding to talk no longer redraws the page as the microphone opens.
+
+Thanks to Kelvin Jardin for finding and fixing this.
+
 ## 1.2.1
 
 - **The model list names who serves each model.** Under **Machines**, a model from OpenRouter or a similar provider shows the company serving it, the way T3 does, so look-alike models no longer show as copies. Models T3 marks old or unavailable are left out.

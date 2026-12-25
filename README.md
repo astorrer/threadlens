@@ -16,7 +16,7 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 1.2.1
+## What’s new in 1.2.2
 
 Since 1.0:
 
@@ -32,7 +32,7 @@ Since 1.0:
 - **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.
-- **Fixes.** A recording waiting to be sent stays with its thread or page, so it can’t go to the wrong place. Projects named “Project X” or “The Tests” can be named by voice. A reading that breaks off says so. The model list on Machines names who serves each model, so look-alike models from OpenRouter and similar providers no longer show as copies.
+- **Fixes.** A recording waiting to be sent stays with its thread or page, so it can’t go to the wrong place. Projects named “Project X” or “The Tests” can be named by voice. A reading that breaks off says so. The model list on Machines names who serves each model, so look-alike models from OpenRouter and similar providers no longer show as copies. Threads with a long suggested reply open, scroll and take voice again, and a slow or stuck link to the glasses no longer freezes the screen.
 
 [Earlier releases](CHANGELOG.md)
 
@@ -69,7 +69,7 @@ New installs use **Auto** for new threads. Set your preference in **Voice → Pe
 | --- | --- |
 | [Raj Sharma · xrehpicx](https://github.com/xrehpicx/t3-g2) | Original T3 Code G2 app, T3 client, glasses interface and voice workflow |
 | [Aaron Storrer · astorrer](https://github.com/astorrer) | [Safer pairing and approvals](https://github.com/xrehpicx/t3-g2/pull/3), [machine and project picker](https://github.com/xrehpicx/t3-g2/pull/4), route handling and integration |
-| [Kelvin Jardin](https://github.com/KelvinJardin/t3-g2) | [Project picker idea](https://github.com/xrehpicx/t3-g2/pull/2), [transcription](https://github.com/xrehpicx/t3-g2/pull/6), [widget](https://github.com/xrehpicx/t3-g2/pull/7), [machine toggle](https://github.com/xrehpicx/t3-g2/pull/8), [page turns](https://github.com/xrehpicx/t3-g2/pull/9), [pinning](https://github.com/KelvinJardin/t3-g2/commit/b8c9182), [reading replies aloud](https://github.com/astorrer/threadlens/pull/24), [longer voice messages](https://github.com/astorrer/threadlens/pull/25) [naming the project by voice](https://github.com/astorrer/threadlens/pull/27), [thread groups](https://github.com/astorrer/threadlens/pull/31), [the waiting count](https://github.com/astorrer/threadlens/pull/28), [menu order](https://github.com/astorrer/threadlens/pull/33), [review before sending](https://github.com/astorrer/threadlens/pull/29) and [hearing a message before it is sent](https://github.com/astorrer/threadlens/pull/30) |
+| [Kelvin Jardin](https://github.com/KelvinJardin/t3-g2) | [Project picker idea](https://github.com/xrehpicx/t3-g2/pull/2), [transcription](https://github.com/xrehpicx/t3-g2/pull/6), [widget](https://github.com/xrehpicx/t3-g2/pull/7), [machine toggle](https://github.com/xrehpicx/t3-g2/pull/8), [page turns](https://github.com/xrehpicx/t3-g2/pull/9), [pinning](https://github.com/KelvinJardin/t3-g2/commit/b8c9182), [reading replies aloud](https://github.com/astorrer/threadlens/pull/24), [longer voice messages](https://github.com/astorrer/threadlens/pull/25), [naming the project by voice](https://github.com/astorrer/threadlens/pull/27), [thread groups](https://github.com/astorrer/threadlens/pull/31), [the waiting count](https://github.com/astorrer/threadlens/pull/28), [menu order](https://github.com/astorrer/threadlens/pull/33), [review before sending](https://github.com/astorrer/threadlens/pull/29), [hearing a message before it is sent](https://github.com/astorrer/threadlens/pull/30), [glasses pop-ups from the bridge](https://github.com/astorrer/threadlens/pull/26) and [threads that open and scroll again](https://github.com/astorrer/threadlens/pull/55) |
 | [Seth Rose · TheSethRose](https://github.com/TheSethRose/t3-g2) | [Settle, undo, snooze and stop](https://github.com/TheSethRose/t3-g2/commit/d672e1a) and their tests |
 | [h3cz](https://github.com/h3cz/t3-g2) | [Reliable voice cancellation, destination capture and controller tests](https://github.com/xrehpicx/t3-g2/pull/5) |
 | [tootster](https://github.com/tootster/t3-g2) | [Markdown table formatting](https://github.com/tootster/t3-g2/commit/865ad20) adapted to the Thread Lens reader |
