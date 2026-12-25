@@ -422,7 +422,7 @@ describe('reading aloud', () => {
   const catalog = { defaultModel: 'small', apiKeyProvider: null, speedAppliedByProvider: false, models: [{ id: 'small', name: 'Small', voices: ['amy'] }] }
 
   /** A server with a voice; the voice requests it got, in order. */
-  function speaking(answers: Record<string, () => Response> = {}) {
+  function speaking(answers: Record<string, () => Response | Promise<Response>> = {}) {
     const { server, machine, onAuthLost } = setup()
     const requests: Array<{ path: string; body?: unknown }> = []
     const other = server.fetch.getMockImplementation()!
@@ -525,6 +525,35 @@ describe('reading aloud', () => {
     expect(order).toEqual(['make', 'download', 'abort', 'make', 'download'])
     create.mockRestore()
     vi.unstubAllGlobals()
+  })
+
+  it('a reading overtaken while it waits for T3 leaves the newer one playing', async () => {
+    const order: string[] = []
+    let answerFirst = () => {}
+    const slow = new Promise<void>(resolve => { answerFirst = resolve })
+    let asks = 0
+    const { machine, requests } = speaking({
+      '/local/models': async () => { if (asks++ === 0) await slow; return Response.json(catalog) },
+      '/local/stream': () => { order.push('make'); return Response.json({ token: 't' }) },
+    })
+    vi.stubGlobal('MediaSource', class extends EventTarget { static isTypeSupported() { return true } })
+    vi.stubGlobal('XMLHttpRequest', class { open() {} overrideMimeType() {} send() { order.push('download') } abort() { order.push('abort') } })
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:live')
+    try {
+      const first = machine.speech('First', on)
+      await settle()
+      expect(asks).toBe(1)
+      // The second reading's voices come first, and it starts.
+      expect((await machine.speech('Second', on)).url).toBe('blob:live')
+      answerFirst()
+      // The first gives way: nothing is made for it, and the second goes on.
+      expect((await first).url).toBe('')
+      expect(order).toEqual(['make', 'download'])
+      expect(requests.filter(r => r.path === '/local/stream').map(r => (r.body as { text: string }).text)).toEqual(['Second'])
+    } finally {
+      create.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('a download that stalls is not joined for ever: asked again later, T3 makes it anew', async () => {

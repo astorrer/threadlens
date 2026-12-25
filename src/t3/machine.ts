@@ -85,6 +85,11 @@ interface Speaking {
 /** How long T3 gets to answer before reading aloud says it cannot be reached. */
 const ANSWER_MS = 10_000
 const NO_ANSWER = 'Cannot reach T3, and this is not kept on the phone.'
+/**
+ * Given for a reading that other words overtook. The speaker has moved on to those and drops it unplayed;
+ * an error instead would be shown, as the speaker passes on a failed source even when it is old.
+ */
+const OVERTAKEN: SpeechAudio = { url: '', rate: 1 }
 
 /** One paired T3 server: its live thread feed, plus everything we ask of it. */
 export class Machine {
@@ -515,10 +520,15 @@ export class Machine {
     const provider = settings.provider
     const { model, voice, speed } = settings
     const key = speechKey({ origin: this.session.origin, provider, model, voice, speed, text })
+    this.asked = { key, cache }
+    // Other words asked for since then are read instead, so this one must not stop them.
+    const overtaken = () => this.asked?.key !== key || this.asked.cache !== cache
     const kept = await cache.lookup(key, () => this.voiceNow(settings))
     if (kept) return kept
+    if (overtaken()) return OVERTAKEN
     // Asked anew each time: without a connection a request can wait for ever, so this one says if there is one.
     const choice = chooseSpeech(await this.answered(this.speechCatalog(provider, true)), settings)
+    if (overtaken()) return OVERTAKEN
     // The same words again while they are still coming: play what there is, rather than have them made twice.
     if (this.speaking?.key !== key || this.speaking.cache !== cache) {
       // T3 makes one voice at a time, so an earlier one still being made would hold this one up.
@@ -530,6 +540,9 @@ export class Machine {
 
   /** The speech being made or still coming in. */
   private speaking: Speaking | null = null
+
+  /** The words last asked for. */
+  private asked: { key: string; cache: SpeechCache } | null = null
 
   /** Has T3 make a speech, and keeps it in `cache` once it has all come. */
   private startSpeaking(key: string, text: string, provider: SynthesisProvider, choice: SpeechChoice, cache: SpeechCache): Speaking {
