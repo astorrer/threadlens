@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeAudio } from '../../test/fakeAudio'
-import { t3Server } from '../../test/t3Server'
+import { network, NOW, t3Server } from '../../test/t3Server'
 import { speaker } from '../audio/speaker'
 import { speechCache } from '../audio/speechCache'
 import { Fleet } from '../fleet'
@@ -403,6 +403,47 @@ describe('Machines', () => {
     await saved(() => expect(fleet.state.machines).toMatchObject([{ label: 'Box', route: 'Tailscale', automatic: true }]))
     expect(exchange).toHaveBeenLastCalledWith('second', 'orchestration:read relay:read')
     await waitFor(() => expect(screen.queryByText(/T3 Connect for Box/)).toBeNull())
+  })
+
+  it('asks for access:read and access:write only when linked machines are wanted', async () => {
+    await unpaired()
+    expect(screen.getByLabelText('Pairing command').textContent).not.toContain('access:')
+    fireEvent.click(screen.getByRole('switch', { name: 'Linked machines' }))
+    expect(screen.getByLabelText('Pairing command').textContent).toContain('--scope access:read --scope access:write')
+    expect(screen.getByText(/\+ extras/)).toBeTruthy()
+  })
+
+  it('offers the machines linked to a paired one, adds one, and says why another cannot be', async () => {
+    const zen = t3Server('https://zen.tail.ts.net', 'zen', 'zen')
+    const dev = t3Server('https://dev.tail.ts.net', 'dev', 'dev')
+    zen.handlers['peerLinks.list'] = () => ({ links: [
+      { environmentId: 'dev', label: 'dev', urls: ['https://dev.tail.ts.net'], access: 'full-access', status: 'reachable' },
+      { environmentId: 'mac', label: 'mac', urls: ['https://mac.tail.ts.net'], access: 'full-access', status: 'unreachable' },
+    ] })
+    zen.handlers['peerLinks.pairClient'] = ({ environmentId }: { environmentId: string }) => {
+      if (environmentId === 'mac') return { type: 'unsupported', environmentId, label: 'mac', urls: [], reason: 'unreachable' }
+      dev.codes.add('dev-code')
+      return { type: 'credential', environmentId, label: 'dev', urls: ['https://dev.tail.ts.net'], credential: 'dev-code', expiresAt: NOW }
+    }
+    fleet = new Fleet(network(zen, dev), memoryStore(), 'test')
+    await fleet.init()
+    zen.codes.add('zen-code')
+    await fleet.pair('zen.tail.ts.net', 'zen-code', { readOnly: true, linked: true })
+    await vi.waitFor(() => zen.push('orchestration.subscribeShell', { kind: 'snapshot', snapshot: { threads: [], projects: [] } }))
+    render(<App fleet={fleet} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Machines' }))
+    await screen.findByText('2 linked machines found')
+    screen.getByText('Linked to zen · Full access · Online')
+    screen.getByText('Linked to zen · Full access · Offline')
+    screen.getByText(/zen couldn't reach mac when it last tried/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add all' }))
+    await screen.findByText(/zen can't reach mac now/)
+    await saved(() => expect(fleet.state.machines.map(m => m.label)).toEqual(['zen', 'dev']))
+    expect(dev.exchanged[0].scope).toBe('orchestration:read relay:read')
+    expect(screen.getByText('1 linked machine found')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add mac' }).textContent).toBe('Try again')
+    expect(screen.queryByRole('button', { name: 'Add all' })).toBeNull()
   })
 
   it('tests the connection, turns the machine off and on, and removes it after asking', async () => {

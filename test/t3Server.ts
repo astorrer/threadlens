@@ -20,7 +20,7 @@ export const shellThread = (id: string, extra: Partial<ThreadShell> = {}): Threa
  * A pretend T3 server speaking the same HTTP routes and WebSocket frames as the real one, so the client
  * code runs unmodified. Unknown requests fail loudly instead of returning an empty success.
  */
-export function t3Server(origin = 'https://box.example.ts.net') {
+export function t3Server(origin = 'https://box.example.ts.net', environmentId = 'box', label = 'Box') {
   const session: Session = {
     origin, accessToken: `token-${Math.random()}`, expiresAt: Date.now() + 86_400_000,
     scope: 'orchestration:read orchestration:operate diagnostics:read providers:manage',
@@ -46,6 +46,9 @@ export function t3Server(origin = 'https://box.example.ts.net') {
     }),
   }
   const state = { unauthorized: false, offline: false, socketsBlocked: false }
+  /** One-time pairing codes `/oauth/token` accepts, and what each exchange asked for. */
+  const codes = new Set<string>()
+  const exchanged: Array<{ code: string; scope: string }> = []
   const sockets = new Set<FakeSocket>()
 
   class FakeSocket {
@@ -97,10 +100,19 @@ export function t3Server(origin = 'https://box.example.ts.net') {
     if (state.offline) throw new Error('Network unreachable')
     const url = new URL(input)
     const reply = (body: unknown, status = 200) => Response.json(body, { status })
-    if (url.pathname === '/.well-known/t3/environment') return reply({ environmentId: 'box', label: 'Box' })
+    if (url.pathname === '/.well-known/t3/environment') return reply({ environmentId, label })
     if (url.pathname.startsWith('/api/attachments/')) {
       uploads.push({ path: url.pathname, bytes: (init!.body as Uint8Array).byteLength })
       return reply({})
+    }
+    if (url.pathname === '/oauth/token') {
+      const form = init!.body as URLSearchParams
+      const code = form.get('subject_token')!
+      if (!codes.has(code)) return reply({}, 400)
+      codes.delete(code)
+      exchanged.push({ code, scope: form.get('scope')! })
+      session.scope = form.get('scope')!
+      return reply({ access_token: session.accessToken, expires_in: 3600, scope: session.scope })
     }
     if (state.unauthorized || new Headers(init?.headers).get('authorization') !== `Bearer ${session.accessToken}`) return reply({}, 401)
     if (url.pathname === '/api/auth/websocket-ticket') return reply({ ticket: 'ticket' })
@@ -113,7 +125,7 @@ export function t3Server(origin = 'https://box.example.ts.net') {
 
   return {
     net: { fetch, WebSocket: FakeSocket, inEven: false } as unknown as Net,
-    session, threads, projects, bodies, uploads, calls, handlers, state, sockets, fetch,
+    session, threads, projects, bodies, uploads, calls, handlers, state, sockets, fetch, codes, exchanged,
     /** The commands sent to threads, without their random ids. */
     commands: () => calls.filter(c => c.tag === 'orchestration.dispatchCommand').map(c => {
       const { commandId: _c, messageId: _m, ...rest } = c.payload
@@ -136,4 +148,19 @@ export function speech(): Uint8Array {
   const view = new DataView(pcm.buffer)
   for (let i = 0; i < pcm.length / 2; i++) view.setInt16(i * 2, Math.round(8000 * Math.sin(i / 8)), true)
   return pcm
+}
+
+/** One network holding several pretend servers, each answering at its own origin. */
+export function network(...servers: Array<ReturnType<typeof t3Server>>): Net {
+  const at = (url: string) => servers.find(s => new URL(url).host === new URL(s.session.origin).host)
+  const fetch = async (input: string, init?: RequestInit) => {
+    const server = at(input)
+    if (!server) throw new TypeError('Failed to fetch')
+    return server.net.fetch(input, init)
+  }
+  const first = servers[0].net.WebSocket
+  // A constructor that returns the socket of whichever server the address names.
+  const WebSocket = function (url: string) { return new (at(url.replace(/^ws/, 'http'))!.net.WebSocket)(url) } as unknown as typeof first
+  Object.assign(WebSocket, { OPEN: first.OPEN })
+  return { fetch, WebSocket, inEven: false } as unknown as Net
 }
