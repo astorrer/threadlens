@@ -1731,16 +1731,17 @@ export class GlassesController {
   private async cycleComposeModel(step: number) {
     const machine = this.fleet.defaultMachine
     if (!machine) return
-    const choices = [{ instanceId: '', model: '' }, ...(this.fleet.state.settings.favoriteModels[machine.id] ?? [])]
-    if (choices.length < 2) return
+    // Skip stars for models the server no longer offers; with its models unknown, offer them all.
+    const config = await machine.config().catch(() => null)
+    const offered = (this.fleet.state.settings.favoriteModels[machine.id] ?? [])
+      .filter(f => !config || config.models.some(m => sameModel(f, { instanceId: m.instanceId, model: m.slug })))
+    const choices = [{ instanceId: '', model: '' }, ...offered]
+    if (choices.length < 2 || this.fleet.defaultMachine !== machine) return
     const current = newThreadFor(this.fleet.state.settings, machine.id)
     const at = Math.max(0, choices.findIndex(c => sameModel(c, current)))
     const next = choices[(at + step + choices.length) % choices.length]
     await this.fleet.updateNewThread(machine.id, { instanceId: next.instanceId, model: next.model })
-    if (!next.model && !this.composeModel) {
-      const config = await machine.config().catch(() => null)
-      if (this.fleet.defaultMachine === machine) this.composeModel = config?.defaultModel?.model ?? ''
-    }
+    if (!next.model && !this.composeModel) this.composeModel = config?.defaultModel?.model ?? ''
     if (this.screen === 'compose') await this.renderCompose()
   }
 
@@ -1761,13 +1762,15 @@ export class GlassesController {
     const favorite = settings.model ? this.fleet.state.settings.favoriteModels[machine?.id ?? '']?.find(f => sameModel(f, settings)) : undefined
     const model = favorite?.name || settings.model || this.composeModel || 'default model'
     const fields = this.composeFields()
+    // The field a swipe changes; Model drops out when its stars are all taken away.
+    const on = fields.includes(this.composeField) ? this.composeField : 'project'
     const status = this.statusRow(false)
     // The setting a swipe changes is marked < like this >; with one machine only the project is shown.
     const field = (name: string, value: string, on: boolean) => `${name}  ${on ? `< ${value} >` : `  ${value}`}`
     const body = [
-      ...(multi ? [field('Machine', machine?.record.label ?? '?', this.composeField === 'machine')] : []),
-      field('Project', project, fields.length === 1 || this.composeField === 'project'),
-      fields.includes('model') ? field('Model', model, this.composeField === 'model') : model,
+      ...(multi ? [field('Machine', machine?.record.label ?? '?', on === 'machine')] : []),
+      field('Project', project, on === 'project'),
+      fields.includes('model') ? field('Model', model, on === 'model') : model,
       '',
       ...(this.composeKind === 'page'
         ? ['Say what this page should show, and how often', 'it should update. A thread builds it and keeps it fresh.']
@@ -2831,7 +2834,8 @@ export class GlassesController {
       else if (this.screen === 'compose') {
         const fields = this.composeFields()
         if (fields.length < 2 || this.recorder.busy || this.sending) return
-        this.composeField = fields[(Math.max(0, fields.indexOf(this.composeField)) + 1) % fields.length]
+        const at = fields.indexOf(fields.includes(this.composeField) ? this.composeField : 'project')
+        this.composeField = fields[(at + 1) % fields.length]
         void this.renderCompose()
       }
       // Tap in a thread: answer what the agent is asking, or jump back to the newest message.
@@ -2863,7 +2867,9 @@ export class GlassesController {
       } else if (this.screen === 'list') this.moveCursor(up ? -1 : 1)
       else if (this.screen === 'answer' && this.answer) { this.answer.cursor += up ? -1 : 1; void this.renderAnswer() }
       else if (this.screen === 'compose' && !this.recorder.busy && !this.sending) {
-        const field = this.composeFields().includes(this.composeField) ? this.composeField : 'project'
+        const fields = this.composeFields()
+        const field = fields.includes(this.composeField) ? this.composeField : 'project'
+        this.composeField = field
         const step = up ? -1 : 1
         void (field === 'machine' ? this.cycleComposeMachine(step) : field === 'model' ? this.cycleComposeModel(step) : this.cycleComposeProject(step))
       }

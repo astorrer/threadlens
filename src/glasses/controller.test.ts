@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WAIT_LIMIT_SECONDS } from '../audio/hold'
 import type { Fleet, FleetState, OpenHandler } from '../fleet'
 import { DEFAULT_SETTINGS, newThreadFor, type NewThreadDefaults } from '../settings'
+import type { ServerConfig } from '../t3/serverConfig'
 import type { PinnedThread } from '../t3/types'
 import { GlassesController } from './controller'
 
@@ -50,7 +51,7 @@ function setup(sendDelay = 3, transcribe: () => Promise<string | null> = async (
     thread: (threadId: string) => (id === 'm1' ? threads.get(threadId) : undefined),
     openThread: () => ({ close() {} }),
     projects: () => projects,
-    config: () => Promise.reject(new Error('offline')),
+    config: (): Promise<ServerConfig> => Promise.reject(new Error('offline')),
     sendVoice,
     transcribe, sendText,
     launch: (input: { settings: { projectId: string; model: string; runtimeMode: string } }) => launch(id, input),
@@ -117,7 +118,7 @@ function setup(sendDelay = 3, transcribe: () => Promise<string | null> = async (
     audio: () => send({ audioEvent: { audioPcm: speech() } } as EvenHubEvent),
   }
   return {
-    controller, peek, threads, sendVoice, sendText, launch, input, state,
+    controller, peek, threads, sendVoice, sendText, launch, input, state, machines,
     holdSettingsSave(during: () => Promise<void>) {
       const save = saveSettings
       saveSettings = async patch => { await during(); await save(patch) }
@@ -370,6 +371,35 @@ describe('starred models on the compose screen', () => {
     expect(newThreadFor(g.state.settings, 'm1')).toMatchObject({ instanceId: '', model: '' })
     await g.input.tap()
     expect(g.peek.sent.get('body')).toContain('< No project >')
+  })
+
+  it('skips a starred model the machine no longer offers', async () => {
+    const g = setup()
+    g.machines.m1.config = () => Promise.resolve({ models: [{ instanceId: 'codex', provider: 'Codex', slug: 'gpt', name: 'GPT' }], defaultModel: { instanceId: 'codex', model: 'gpt' }, defaultRuntimeMode: null, suggestions: false })
+    g.state.settings = { ...g.state.settings, favoriteModels: { m1: [{ instanceId: 'claude', model: 'fable', name: 'Fable · Claude' }, { instanceId: 'codex', model: 'gpt', name: 'GPT · Codex' }] } }
+    await g.start()
+    await g.peek.openCompose('thread')
+    await g.input.tap()
+    await g.input.swipe()
+    expect(g.peek.sent.get('body')).toContain('< GPT · Codex >')
+    await vi.advanceTimersByTimeAsync(1000)
+    await g.input.swipe()
+    expect(newThreadFor(g.state.settings, 'm1')).toMatchObject({ instanceId: '', model: '' })
+  })
+
+  it('goes back to the project when the stars are taken away on the phone', async () => {
+    const g = setup()
+    g.state.machines.push({ ...g.state.machines[0], id: 'm2', label: 'Other box' })
+    g.state.settings = { ...g.state.settings, favoriteModels: { m1: [{ instanceId: 'claude', model: 'fable', name: 'Fable' }] } }
+    await g.start()
+    await g.peek.openCompose('thread')
+    await g.input.tap()
+    await g.input.tap()
+    expect(g.peek.sent.get('body')).toContain('< default model >')
+    g.state.settings = { ...g.state.settings, favoriteModels: { m1: [] } }
+    await g.input.swipe()
+    expect(g.peek.sent.get('body')).toContain('< Project One >')
+    expect(g.peek.sent.get('body')).not.toContain('Model')
   })
 
   it('without starred models the model is shown but not picked', async () => {

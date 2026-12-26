@@ -325,9 +325,18 @@ describe('Machines', () => {
     fireEvent.click(screen.getByRole('button', { name: /Demo/ }))
     fireEvent.click(await screen.findByRole('button', { name: /Starred models/ }))
     fireEvent.click(screen.getByRole('switch', { name: 'Demo model · Demo' }))
-    await saved(() => expect(fleet.state.settings.favoriteModels.demo).toEqual([{ instanceId: 'demo', model: 'demo-model', name: 'Demo model' }]))
+    await saved(() => expect(fleet.state.settings.favoriteModels.demo).toEqual([{ instanceId: 'demo', model: 'demo-model', name: 'Demo model · Demo' }]))
     await choose('Model', '★ Demo model · Demo')
     await saved(() => expect(newThreadFor(fleet.state.settings, 'demo')).toMatchObject({ model: 'demo-model' }))
+  })
+
+  it('lists a star for a model the machine no longer offers, so it can be taken away', async () => {
+    await openTab('Machines')
+    await fleet.updateSettings({ favoriteModels: { demo: [{ instanceId: 'old', model: 'gone', name: 'Gone · Old' }] } })
+    fireEvent.click(screen.getByRole('button', { name: /Demo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Starred models/ }))
+    fireEvent.click(screen.getByRole('switch', { name: /Gone · Old/ }))
+    await saved(() => expect(fleet.state.settings.favoriteModels.demo).toEqual([]))
   })
 
   it("shows No project when the saved project isn't on this machine", async () => {

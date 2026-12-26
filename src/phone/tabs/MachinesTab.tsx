@@ -40,6 +40,8 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
       ...rest.map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `${m.name} · ${m.provider}` })),
     ]
   }, [config, favorites])
+  // Stars for models the server no longer offers stay listed, so they can be taken away.
+  const gone = favorites.filter(f => !(config?.models ?? []).some(m => sameModel(f, { instanceId: m.instanceId, model: m.slug })))
   if (!machine) return null
   const projects = machine.projects()
   const projectOptions = [{ value: SCRATCH, label: 'No project' }, ...projects.map(p => ({ value: p.id, label: p.title }))]
@@ -61,7 +63,7 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
           }}
         />
       </Row>
-      {config && config.models.length > 0 && (
+      {config && (config.models.length > 0 || favorites.length > 0) && (
         <>
           <button type="button" aria-expanded={starring} onClick={() => setStarring(v => !v)} className="flex w-full cursor-pointer items-center gap-4 bg-surface p-4 text-left">
             <div className="min-w-0 flex-1">
@@ -72,7 +74,11 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
           </button>
           {starring && config.models.map(m => (
             <ToggleRow key={`${m.instanceId}\u0000${m.slug}`} label={`${m.name} · ${m.provider}`} checked={isStarred(m)}
-              onChange={() => void fleet.toggleFavoriteModel(machineId, { instanceId: m.instanceId, model: m.slug, name: m.name })} />
+              onChange={() => void fleet.toggleFavoriteModel(machineId, { instanceId: m.instanceId, model: m.slug, name: `${m.name} · ${m.provider}` })} />
+          ))}
+          {starring && gone.map(f => (
+            <ToggleRow key={`${f.instanceId}\u0000${f.model}`} label={f.name} hint="Not offered by this machine now" checked
+              onChange={() => void fleet.toggleFavoriteModel(machineId, f)} />
           ))}
         </>
       )}
