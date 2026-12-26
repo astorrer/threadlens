@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { t3Server } from '../../test/t3Server'
 import { closeRpc } from './rpc'
-import { linkOrigin, linkProblem, listPeerLinks, unsupportedText } from './peerLinks'
+import { linkDetails, linkOrigin, linkOrigins, linkProblem, linkWarning, listPeerLinks, unsupportedText } from './peerLinks'
 
 const servers: Array<ReturnType<typeof t3Server>> = []
 const server = (scope = 'orchestration:read') => {
@@ -16,6 +16,13 @@ describe('the address a linked machine is paired at', () => {
   it('takes Tailscale before T3 Connect, as T3 orders routes', () => {
     expect(linkOrigin(['https://prod-1.t3coderelay.com', 'https://dev.tail.ts.net/'])).toBe('https://dev.tail.ts.net')
     expect(linkOrigin(['https://prod-1.t3coderelay.com/x'])).toBe('https://prod-1.t3coderelay.com')
+  })
+
+  it('keeps one address per route, in route order, for a second pairing', () => {
+    expect(linkOrigins(['https://prod-1.t3coderelay.com', 'https://a.tail.ts.net', 'https://b.tail.ts.net', 'http://x.local'])).toEqual([
+      'https://a.tail.ts.net', 'https://prod-1.t3coderelay.com',
+    ])
+    expect(linkOrigins(['https://a.tail.ts.net'])).toEqual(['https://a.tail.ts.net'])
   })
 
   it('has none outside what Even Hub allows', () => {
@@ -71,5 +78,19 @@ describe('listing linked machines', () => {
     expect(await listPeerLinks(s.net, s.session)).toEqual([])
     s.handlers['peerLinks.names'] = () => ({})
     expect(await listPeerLinks(s.net, s.session)).toEqual([])
+  })
+})
+
+describe('what the list says of a link', () => {
+  it('names its access and whether it answers', () => {
+    expect(linkDetails({ environmentId: 'd', label: 'd', access: 'full-access', status: 'reachable' })).toBe('Full access · Online')
+    expect(linkDetails({ environmentId: 'd', label: 'd', access: 'approval-required', status: 'expired' })).toBe('Asks first · Expired')
+    expect(linkDetails({ environmentId: 'd', label: 'd', access: 'something-new' })).toBe('something-new')
+    expect(linkDetails({ environmentId: 'd', label: 'd' })).toBeUndefined()
+  })
+
+  it('warns of an offline machine, which can still be tried', () => {
+    expect(linkWarning({ environmentId: 'd', label: 'dev', status: 'unreachable' }, { label: 'zen' })).toMatch(/asleep or offline/)
+    expect(linkWarning({ environmentId: 'd', label: 'dev', status: 'reachable' }, { label: 'zen' })).toBeUndefined()
   })
 })

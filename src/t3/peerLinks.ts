@@ -20,7 +20,7 @@ export interface PeerLink {
 /** T3 checks this scope before it hands out a pairing code for a linked machine. */
 export const LINK_SCOPE = 'access:write'
 /** `peerLinks.list` (addresses, access, status) needs this; `peerLinks.names` needs nothing extra. */
-const LIST_SCOPE = 'access:read'
+export const LIST_SCOPE = 'access:read'
 
 export type PairClientResult =
   | { type: 'credential'; environmentId: string; label: string; urls: string[]; credential: string; expiresAt: string }
@@ -49,15 +49,34 @@ export function pairClient(net: Net, session: Session, environmentId: string): P
   return rpc<PairClientResult>(net, session, 'peerLinks.pairClient', { environmentId })
 }
 
-/** The address to pair a linked machine at: one Even Hub allows, Tailscale before T3 Connect. */
-export function linkOrigin(urls: readonly string[]): string | undefined {
+/**
+ * The addresses to pair a linked machine at: those Even Hub allows, at most one per route, in T3's route
+ * order (Tailscale, then T3 Connect). The first is paired, the second becomes its other route.
+ */
+export function linkOrigins(urls: readonly string[]): string[] {
   const allowed = urls.flatMap(url => {
     try {
       const origin = new URL(url).origin
       return routeName(origin) ? [origin] : []
     } catch { return [] }
   })
-  return allowed.find(o => routeName(o) === 'Tailscale') ?? allowed[0]
+  return (['Tailscale', 'T3 Connect'] as const).flatMap(route => allowed.filter(o => routeName(o) === route).slice(0, 1))
+}
+
+export const linkOrigin = (urls: readonly string[]): string | undefined => linkOrigins(urls)[0]
+
+/** What `peerLinks.list` says of a link, for the phone: its access and whether it answers. */
+export function linkDetails(link: PeerLink): string | undefined {
+  const access = link.access && ({
+    'full-access': 'Full access', 'auto': 'Auto', 'auto-accept-edits': 'Accepts edits', 'approval-required': 'Asks first', 'read-only': 'Read only',
+  } as Record<string, string>)[link.access] || link.access
+  const status = link.status && { reachable: 'Online', unreachable: 'Offline', expired: 'Expired' }[link.status]
+  return [access, status].filter(Boolean).join(' · ') || undefined
+}
+
+/** A link that can still be tried, but probably won't work now. */
+export function linkWarning(link: PeerLink, via: { label: string }): string | undefined {
+  if (link.status === 'unreachable') return `${via.label} couldn't reach ${link.label} when it last tried. It may be asleep or offline.`
 }
 
 export function unsupportedText(reason: UnsupportedReason | string, label: string, via: string): string {

@@ -86,16 +86,21 @@ This is direct pairing over a relay hostname. It requires a tunnel that accepts 
 
 ### Linked machines
 
-Machines you linked in T3 (`t3 environment link`, or **Settings → Sharing & access**) can be paired from the one they are linked to, without a code made on each. Under **Pairing permissions**, turn on **Linked machines** and pair the main machine with the command shown, which adds `--scope access:write`. T3 asks for that scope before it makes a pairing code for a linked machine. It also lets the phone manage that machine's pairings and sessions, so it is off by default.
+Machines you linked in T3 (`t3 environment link`, or **Settings → Sharing & access**) can be paired from the one they are linked to, without a code made on each. Under **Pairing permissions**, turn on **Linked machines** and pair the main machine with the command shown, which adds `--scope access:read --scope access:write`. T3 asks for `access:write` before it makes a pairing code for a linked machine, and for `access:read` to list each link's access and status. They also let the phone manage that machine's pairings and sessions, so the option is off by default.
 
-Each time the main machine connects, **Machines** shows **N linked machines found**, leaving out machines already paired. **Add** asks the main machine for a one-time code for that machine and pairs it at its own Tailscale address (or its T3 Connect address when it has no Tailscale one), with the same access as the main machine but without `access:write`. From then on it is an ordinary paired machine. **Add all** adds every one that can be added.
+Each time the main machine connects, **Machines** shows **N linked machines found**, leaving out machines already paired, with each link's access and whether it answers (for example *Full access · Online*). A pairing made without **Linked machines** still lists the linked machines by name, and says to pair again to add them.
+
+**Add** asks the main machine for a one-time code for that machine and pairs it at its own address, with the same access as the main machine. When the linked machine has both a Tailscale and a T3 Connect address, a second code pairs the other one too. The result is the same as [Automatic switching](#automatic-switching): one machine with two routes, Tailscale first. With only one allowed address, only that one is paired. If the second address fails, the first stays paired and a notice says why; add the second under **Add a machine or another address**. **Add all** adds every machine that can be added.
+
+A machine added this way doesn't get `access:read` or `access:write`, so it can't add the machines linked to it in turn. Pair it by hand with **Linked machines** on to do that.
 
 A linked machine can't be added when:
 
 - the main machine was paired without **Linked machines**;
 - the link has less than full access in T3 (link it again with full access);
+- the link expired (link it again in T3);
 - the linked machine runs a T3 too old to make codes for linked clients, or refuses;
-- the main machine can't reach it now;
+- the main machine can't reach it now. A link shown as *Offline* can still be tried, for example after the machine wakes;
 - it has no `.ts.net` or `.t3coderelay.com` address, the only two Even Hub allows.
 
 Pairing by hand works as before.

@@ -405,17 +405,21 @@ describe('Machines', () => {
     await waitFor(() => expect(screen.queryByText(/T3 Connect for Box/)).toBeNull())
   })
 
-  it('asks for access:write only when linked machines are wanted', async () => {
+  it('asks for access:read and access:write only when linked machines are wanted', async () => {
     await unpaired()
+    expect(screen.getByLabelText('Pairing command').textContent).not.toContain('access:')
     fireEvent.click(screen.getByRole('switch', { name: 'Linked machines' }))
-    expect(screen.getByLabelText('Pairing command').textContent).toContain('--scope access:write')
+    expect(screen.getByLabelText('Pairing command').textContent).toContain('--scope access:read --scope access:write')
     expect(screen.getByText(/\+ extras/)).toBeTruthy()
   })
 
   it('offers the machines linked to a paired one, adds one, and says why another cannot be', async () => {
     const zen = t3Server('https://zen.tail.ts.net', 'zen', 'zen')
     const dev = t3Server('https://dev.tail.ts.net', 'dev', 'dev')
-    zen.handlers['peerLinks.names'] = () => ({ links: [{ environmentId: 'dev', label: 'dev' }, { environmentId: 'mac', label: 'mac' }] })
+    zen.handlers['peerLinks.list'] = () => ({ links: [
+      { environmentId: 'dev', label: 'dev', urls: ['https://dev.tail.ts.net'], access: 'full-access', status: 'reachable' },
+      { environmentId: 'mac', label: 'mac', urls: ['https://mac.tail.ts.net'], access: 'full-access', status: 'unreachable' },
+    ] })
     zen.handlers['peerLinks.pairClient'] = ({ environmentId }: { environmentId: string }) => {
       if (environmentId === 'mac') return { type: 'unsupported', environmentId, label: 'mac', urls: [], reason: 'unreachable' }
       dev.codes.add('dev-code')
@@ -429,7 +433,9 @@ describe('Machines', () => {
     render(<App fleet={fleet} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Machines' }))
     await screen.findByText('2 linked machines found')
-    expect(screen.getAllByText('Linked to zen')).toHaveLength(2)
+    screen.getByText('Linked to zen · Full access · Online')
+    screen.getByText('Linked to zen · Full access · Offline')
+    screen.getByText(/zen couldn't reach mac when it last tried/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add all' }))
     await screen.findByText(/zen can't reach mac now/)

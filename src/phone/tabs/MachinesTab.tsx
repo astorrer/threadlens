@@ -68,14 +68,15 @@ function LinkedMachines({ fleet, linked }: { fleet: Fleet; linked: LinkedMachine
     <Section
       label={linked.length === 1 ? '1 linked machine found' : `${linked.length} linked machines found`}
       action={addable.length > 1 ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => void fleet.addAllLinked()}>Add all</Button> : undefined}
-      note="Linked to a paired machine in T3. Adding one pairs it with this phone at its own address, with the same access as the machine it is linked to."
+      note="Linked to a paired machine in T3. Adding one pairs it with this phone at its own addresses, Tailscale first and T3 Connect as the fallback, with the same access as the machine it is linked to."
     >
       {linked.map(l => (
         <div key={l.id} className="flex items-center gap-4 bg-surface p-4">
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] tracking-[-0.15px]">{l.label}</span>
-            <span className="mt-1 block text-[13px] text-text-dim">Linked to {l.viaLabel}</span>
+            <span className="mt-1 block text-[13px] text-text-dim">{['Linked to ' + l.viaLabel, l.details].filter(Boolean).join(' · ')}</span>
             {(l.problem ?? l.error) && <span className="mt-1 block text-[13px] text-negative">{l.problem ?? l.error}</span>}
+            {!l.problem && !l.error && l.warning && <span className="mt-1 block text-[13px] text-text-dim">{l.warning}</span>}
           </span>
           {!l.problem && (
             <Button size="sm" disabled={l.adding} aria-label={`Add ${l.label}`} onClick={() => void fleet.addLinked(l.id)}>

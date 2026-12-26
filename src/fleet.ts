@@ -8,7 +8,7 @@ import { askingFirst } from './t3/pinned'
 import { DEMO_ID, DEMO_PAGE_THREAD, DemoMachine } from './t3/demo'
 import { Machine, type LinkState, type MachineRecord } from './t3/machine'
 import { parsePairing, permissionsOf, type PairPermissions } from './t3/pairing'
-import { linkOrigin, linkProblem, pairClient, unsupportedText } from './t3/peerLinks'
+import { linkDetails, linkOrigins, linkProblem, linkWarning, pairClient, unsupportedText } from './t3/peerLinks'
 import { pairRoutes, routeName } from './t3/routes'
 import { sessionExpired, type Store } from './t3/session'
 import type { PinnedThread } from './t3/types'
@@ -39,6 +39,10 @@ export interface LinkedMachine {
   problem?: string
   /** Why the last try to add it failed. It can be tried again. */
   error?: string
+  /** Its access and whether it answers, when the pairing may read them, e.g. "Full access · Online". */
+  details?: string
+  /** Why it may not work now, though it can be tried, e.g. offline. */
+  warning?: string
   adding: boolean
 }
 
@@ -248,6 +252,7 @@ export class Fleet {
   /**
    * Pairs a machine linked in T3 to a paired one: that machine asks T3 for a one-time pairing code, which
    * is then paired like a code typed by hand, at the linked machine's own address and with the same access.
+   * With both a Tailscale and a T3 Connect address, a second code pairs the other one, as its other route.
    */
   async addLinked(id: string) {
     const link = this.state.linked.find(l => l.id === id)
@@ -259,16 +264,31 @@ export class Fleet {
     try {
       const result = await pairClient(this.net, via.session, id)
       if (result.type !== 'credential') throw new Error(unsupportedText(result.reason, result.label || link.label, via.record.label))
-      const origin = linkOrigin(result.urls)
+      const [origin, other] = linkOrigins(result.urls)
       if (!origin) throw new Error(`${link.label} has no Tailscale (.ts.net) or T3 Connect address, and Even Hub allows only those.`)
       // The same access as the machine it came through, but not the right to pair further machines.
       const permissions = { ...permissionsOf(via.session.scope), linked: false }
       await this.pair(origin, result.credential, permissions, id)
+      if (other) await this.addLinkedRoute(via, id, link.label, other, permissions)
     } catch (error) {
       this.linkErrors.set(id, error instanceof Error ? error.message : String(error))
     } finally {
       this.linkAdding.delete(id)
       this.recompute(true)
+    }
+  }
+
+  /** Pairs the second address of a linked machine just added. If that fails, the first stays, and the notice says so. */
+  private async addLinkedRoute(via: Machine, id: string, label: string, origin: string, permissions: PairPermissions) {
+    const route = routeName(origin)
+    try {
+      const result = await pairClient(this.net, via.session, id)
+      if (result.type !== 'credential') throw new Error(unsupportedText(result.reason, result.label || label, via.record.label))
+      await this.pair(origin, result.credential, permissions, id)
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error)
+      const first = routeName(this.machines.get(id)!.session.origin)
+      this.state = { ...this.state, notice: `${label} is paired over ${first}, but its ${route} address couldn't be added: ${why} Add it under Add a machine or another address.` }
     }
   }
 
@@ -287,7 +307,10 @@ export class Fleet {
         const known = found.get(link.environmentId)
         // Through a machine that can add it, when several know it.
         if (known && (!known.problem || problem)) continue
-        found.set(link.environmentId, { id: link.environmentId, label: link.label, viaId: machine.id, viaLabel: machine.record.label, problem, adding: false })
+        found.set(link.environmentId, {
+          id: link.environmentId, label: link.label, viaId: machine.id, viaLabel: machine.record.label, problem, adding: false,
+          details: linkDetails(link), warning: problem ? undefined : linkWarning(link, { label: machine.record.label }),
+        })
       }
     }
     return [...found.values()].map(l => ({

@@ -2,7 +2,10 @@ export interface PairPermissions {
   readOnly?: boolean
   diagnostics?: boolean
   providers?: boolean
-  /** Lets this phone pair the machines linked to this one in T3. T3 asks for `access:write` for that. */
+  /**
+   * Lets this phone pair the machines linked to this one in T3. T3 asks for `access:write` to make their
+   * codes, and `access:read` to show each link's access and status.
+   */
   linked?: boolean
 }
 
@@ -11,7 +14,7 @@ export function pairingScopes(options: PairPermissions = {}) {
   if (!options.readOnly) scopes.push('orchestration:operate')
   if (options.diagnostics) scopes.push('diagnostics:read')
   if (options.providers && !options.readOnly) scopes.push('providers:manage')
-  if (options.linked) scopes.push('access:write')
+  if (options.linked) scopes.push('access:read', 'access:write')
   // Lets the phone show the machine's own T3 Connect address. Codes without it still pair.
   scopes.push('relay:read')
   return scopes
