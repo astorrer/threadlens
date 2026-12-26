@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.2.3
+
+- **Add linked machines in one step.** Under **Machines**, pair a machine with the new **Linked machines** permission on, and Thread Lens lists the machines linked to it in T3, with each link’s access and whether it answers. **Add** pairs one with a code T3 makes for it, at its Tailscale address and, when it has one, its T3 Connect address as the fallback, with the same access as the machine it is linked to. The permission is off by default, as T3 asks for `access:read` and `access:write`, which can also manage that machine’s pairings and sessions. Pairing by hand works as before.
+
 ## 1.2.2
 
 - **Threads with a long suggested reply open again.** The glasses refused the whole page of some finished threads, so they stayed on Loading…, would not scroll, and hold to talk lagged by seconds. Menu labels are now cut shorter, and a page the glasses still refuse is drawn without its menu, then without its pictures, and tries all of it again later.
