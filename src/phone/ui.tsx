@@ -260,13 +260,14 @@ export function PairForm({ fleet, origin, label, initial }: { fleet: Fleet; orig
       <Command base="t3 auth pairing create" options={pairingScopes(permissions).map(scope => '--scope ' + scope)} />
       <details className="group text-[13px]">
         <summary className="flex cursor-pointer list-none items-center justify-between py-1 [&::-webkit-details-marker]:hidden">
-          <span>Pairing permissions · {permissions.readOnly ? 'Read only' : 'Read and operate'}{permissions.diagnostics || permissions.providers ? ' + extras' : ''}</span>
+          <span>Pairing permissions · {permissions.readOnly ? 'Read only' : 'Read and operate'}{permissions.diagnostics || permissions.providers || permissions.linked ? ' + extras' : ''}</span>
           <IcGuideChevronSmallDrillDown width={24} height={24} className="shrink-0 group-open:rotate-180" />
         </summary>
         <div className="-mx-4">
         <Row label="Read only"><Toggle label="Read only" checked={!!permissions.readOnly} onChange={readOnly => setPermissions({ ...permissions, readOnly, providers: false })} /></Row>
         <Row label="Usage and diagnostics"><Toggle label="Usage and diagnostics" checked={!!permissions.diagnostics} onChange={diagnostics => setPermissions({ ...permissions, diagnostics })} /></Row>
         {!permissions.readOnly && <Row label="Manage providers" hint="Allows spending reset credits"><Toggle label="Manage providers" checked={!!permissions.providers} onChange={providers => setPermissions({ ...permissions, providers })} /></Row>}
+        <Row label="Linked machines" hint="Lets this phone pair the machines linked to this one in T3, and see each link’s access and status. T3 asks for access:read and access:write, which can also manage this machine’s pairings and sessions."><Toggle label="Linked machines" checked={!!permissions.linked} onChange={linked => setPermissions({ ...permissions, linked })} /></Row>
         </div>
       </details>
       <p className="text-[13px] text-text-dim">{origin ? 'Enter the code it prints.' : 'Enter the machine’s address and the code, or paste a pairing link as the address.'}</p>

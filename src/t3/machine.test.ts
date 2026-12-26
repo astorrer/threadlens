@@ -91,6 +91,46 @@ describe('live thread list', () => {
   })
 })
 
+describe('linked machines', () => {
+  it('reads them on every connection, leaving out the machine itself', async () => {
+    const { server, machine } = setup()
+    let links = [{ environmentId: 'dev', label: 'dev' }, { environmentId: 'box', label: 'Box' }]
+    server.handlers['peerLinks.names'] = () => ({ links })
+    machine.start()
+    await settle()
+    server.push(SHELL, { kind: 'snapshot', snapshot: { threads: [], projects: [] } })
+    await settle()
+    expect(machine.peerLinks).toEqual([{ environmentId: 'dev', label: 'dev' }])
+
+    links = [{ environmentId: 'mac', label: 'mac' }]
+    server.dropSockets()
+    await settle(500)
+    server.push(SHELL, { kind: 'snapshot', snapshot: { threads: [], projects: [] } })
+    await settle()
+    expect(machine.peerLinks.map(l => l.environmentId)).toEqual(['mac'])
+  })
+
+  it('has none on an older server, and keeps working', async () => {
+    const { server, machine } = setup()
+    machine.start()
+    await settle()
+    server.push(SHELL, { kind: 'snapshot', snapshot: { threads: server.threads, projects: [] } })
+    await settle()
+    expect(machine.peerLinks).toEqual([])
+    expect(machine.error).toBeNull()
+    expect(machine.pinned()).toHaveLength(2)
+  })
+
+  it('drops an answer that comes after the machine stopped', async () => {
+    const { server, machine } = setup()
+    server.handlers['peerLinks.names'] = () => ({ links: [{ environmentId: 'dev', label: 'dev' }] })
+    const loading = machine.loadPeerLinks()
+    machine.stop()
+    await loading
+    expect(machine.peerLinks).toEqual([])
+  })
+})
+
 describe('voices', () => {
   it('names the machine when it does not answer', async () => {
     const { machine } = setup()

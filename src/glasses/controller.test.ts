@@ -74,7 +74,7 @@ function setup(sendDelay = 3, transcribe: () => Promise<string | null> = async (
     machines: [{ id: 'm1', label: 'Box', host: 'box', off: false, link: 'live', error: null, canOperate: true, threadCount: 2 }],
     offMachines: [], defaultMachineId: 'm1',
     threads: [...threads.values()],
-    others: [],
+    others: [], linked: [],
     settings: { ...DEFAULT_SETTINGS, sendDelay },
     notice: null,
   }

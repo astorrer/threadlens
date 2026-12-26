@@ -84,6 +84,27 @@ Thread Lens follows [T3’s route order](https://github.com/pingdotgg/t3code/blo
 
 This is direct pairing over a relay hostname. It requires a tunnel that accepts T3 pairing and WebSocket requests. Hosted T3 account sign-in and account-based machine discovery are unavailable. Relay operation still needs verification on Even Hub.
 
+### Linked machines
+
+Machines you linked in T3 (`t3 environment link`, or **Settings → Sharing & access**) can be paired from the one they are linked to, without a code made on each. Under **Pairing permissions**, turn on **Linked machines** and pair the main machine with the command shown, which adds `--scope access:read --scope access:write`. T3 asks for `access:write` before it makes a pairing code for a linked machine, and for `access:read` to list each link's access and status. They also let the phone manage that machine's pairings and sessions, so the option is off by default.
+
+Each time the main machine connects, **Machines** shows **N linked machines found**, leaving out machines already paired, with each link's access and whether it answers (for example *Full access · Online*). A pairing made without **Linked machines** still lists the linked machines by name, and says to pair again to add them.
+
+**Add** asks the main machine for a one-time code for that machine and pairs it at its own address, with the same access as the main machine. When the linked machine has both a Tailscale and a T3 Connect address, a second code pairs the other one too. The result is the same as [Automatic switching](#automatic-switching): one machine with two routes, Tailscale first. With only one allowed address, only that one is paired. If the second address fails, the first stays paired and a notice says why; add the second under **Add a machine or another address**. **Add all** adds every machine that can be added.
+
+A machine added this way doesn't get `access:read` or `access:write`, so it can't add the machines linked to it in turn. Pair it by hand with **Linked machines** on to do that.
+
+A linked machine can't be added when:
+
+- the main machine was paired without **Linked machines**;
+- the link has less than full access in T3 (link it again with full access);
+- the link expired (link it again in T3);
+- the linked machine runs a T3 too old to make codes for linked clients, or refuses;
+- the main machine can't reach it now. A link shown as *Offline* can still be tried, for example after the machine wakes;
+- it has no `.ts.net` or `.t3coderelay.com` address, the only two Even Hub allows.
+
+Pairing by hand works as before.
+
 ### Removing a machine
 
 Tap the machine, then **Remove**, to close connections and forget both local tokens. T3 [prevents a session from revoking itself](https://github.com/pingdotgg/t3code/blob/main/apps/server/src/auth/EnvironmentAuth.ts). Run the displayed commands on the host to finish revocation. For older pairings without a saved session ID, use `t3 auth session list` to identify the Thread Lens sessions, then `t3 auth session revoke <session-id>` for each. Turning a machine off keeps it paired.
