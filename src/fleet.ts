@@ -1,5 +1,5 @@
 import type { Net } from './net'
-import { DEFAULT_SETTINGS, loadSettings, newThreadFor, normalizePages, projectOn, pagePrompt, readAloudFor, saveSettings, UPDATE_RULE, threadPageId, type NewThreadDefaults, type NewThreadSettings, type Page, type PageUpdates, type ReadAloudSettings, type ThreadPage } from './settings'
+import { DEFAULT_SETTINGS, loadSettings, newThreadFor, normalizePages, projectOn, pagePrompt, readAloudFor, saveSettings, UPDATE_RULE, threadPageId, sameModel, type FavoriteModel, type NewThreadDefaults, type NewThreadSettings, type Page, type PageUpdates, type ReadAloudSettings, type ThreadPage } from './settings'
 import { CANDIDATE_ORIGINS } from './config'
 import { diagnose, type DiagStep } from './t3/diagnose'
 import { exchangePairing, fetchConnectOrigin, fetchDescriptor, findServer, sessionIdForRemoval, type Descriptor } from './t3/http'
@@ -391,6 +391,14 @@ export class Fleet {
     // Not another machine's project: only one this machine has.
     const own = { projectId: projectOn(projectId, this.machines.get(machineId)?.projects() ?? []), instanceId, model, runtimeMode, ...patch }
     await this.updateSettings({ newThreadByMachine: { ...settings.newThreadByMachine, [machineId]: own } })
+  }
+
+  /** Stars a model on one machine, or takes its star away. */
+  async toggleFavoriteModel(machineId: string, favorite: FavoriteModel) {
+    const all = this.state.settings.favoriteModels
+    const list = all[machineId] ?? []
+    const next = list.some(f => sameModel(f, favorite)) ? list.filter(f => !sameModel(f, favorite)) : [...list, favorite]
+    await this.updateSettings({ favoriteModels: { ...all, [machineId]: next } })
   }
 
   /** Whether any machine reads aloud: then the phone needs its sound turned on. */

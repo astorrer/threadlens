@@ -6,7 +6,7 @@ import { IcGuideChevronSmallDrillDown } from 'even-toolkit/web/icons/svg-icons'
 import { CANDIDATE_ORIGINS } from '../../config'
 import type { ConnectOffer, Fleet, FleetState, FoundMachine } from '../../fleet'
 import type { DiagStep } from '../../t3/diagnose'
-import { newThreadFor, projectOn, RUNTIME_MODES, type RuntimeMode } from '../../settings'
+import { newThreadFor, projectOn, RUNTIME_MODES, sameModel, type RuntimeMode } from '../../settings'
 import { DEMO_ID } from '../../t3/demo'
 import { SCRATCH } from '../../t3/launch'
 import type { ServerConfig } from '../../t3/serverConfig'
@@ -26,10 +26,20 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
     machine.config().then(c => live && setConfig(c), e => live && setConfigError(e instanceof Error ? e.message : String(e)))
     return () => { live = false }
   }, [machine])
-  const modelOptions = useMemo(() => [
-    { value: '', label: config?.defaultModel ? `Default (${config.defaultModel.model})` : 'Server default' },
-    ...(config?.models ?? []).map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `${m.name} · ${m.provider}` })),
-  ], [config])
+  const favorites = useMemo(() => state.settings.favoriteModels[machineId] ?? [], [state.settings.favoriteModels, machineId])
+  const [starring, setStarring] = useState(false)
+  const isStarred = (m: { instanceId: string; slug: string }) => favorites.some(f => sameModel(f, { instanceId: m.instanceId, model: m.slug }))
+  // Starred models come first in the picker, in the order they were starred.
+  const modelOptions = useMemo(() => {
+    const models = config?.models ?? []
+    const starred = favorites.map(f => models.find(m => sameModel(f, { instanceId: m.instanceId, model: m.slug }))).filter(m => m !== undefined)
+    const rest = models.filter(m => !starred.includes(m))
+    return [
+      { value: '', label: config?.defaultModel ? `Default (${config.defaultModel.model})` : 'Server default' },
+      ...starred.map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `★ ${m.name} · ${m.provider}` })),
+      ...rest.map(m => ({ value: `${m.instanceId}\u0000${m.slug}`, label: `${m.name} · ${m.provider}` })),
+    ]
+  }, [config, favorites])
   if (!machine) return null
   const projects = machine.projects()
   const projectOptions = [{ value: SCRATCH, label: 'No project' }, ...projects.map(p => ({ value: p.id, label: p.title }))]
@@ -51,6 +61,21 @@ function NewThreadDefaults({ fleet, state, machineId }: { fleet: Fleet; state: F
           }}
         />
       </Row>
+      {config && config.models.length > 0 && (
+        <>
+          <button type="button" aria-expanded={starring} onClick={() => setStarring(v => !v)} className="flex w-full cursor-pointer items-center gap-4 bg-surface p-4 text-left">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[15px] tracking-[-0.15px]">Starred models</span>
+              <p className="mt-1 mb-0 text-[13px] text-text-dim">{favorites.length ? `${favorites.length} starred. Swipe through them on the glasses when you start a thread.` : 'Star models to pick from them on the glasses.'}</p>
+            </div>
+            <IcGuideChevronSmallDrillDown width={24} height={24} className={`shrink-0 ${starring ? 'rotate-180' : ''}`} />
+          </button>
+          {starring && config.models.map(m => (
+            <ToggleRow key={`${m.instanceId}\u0000${m.slug}`} label={`${m.name} · ${m.provider}`} checked={isStarred(m)}
+              onChange={() => void fleet.toggleFavoriteModel(machineId, { instanceId: m.instanceId, model: m.slug, name: m.name })} />
+          ))}
+        </>
+      )}
       <Row label="Permissions">
         <Select title="Permissions" value={s.runtimeMode} options={RUNTIME_MODES} onValueChange={runtimeMode => void fleet.updateNewThread(machineId, { runtimeMode: runtimeMode as RuntimeMode })} />
       </Row>

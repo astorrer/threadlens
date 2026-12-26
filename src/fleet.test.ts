@@ -101,6 +101,27 @@ describe('Fleet.updateNewThread', () => {
   })
 })
 
+describe('Fleet.toggleFavoriteModel', () => {
+  it('stars and unstars a model on one machine, and keeps stars through a reload', async () => {
+    const fleet = new Fleet(net, memory(), 'test')
+    await fleet.init()
+    const fable = { instanceId: 'claude', model: 'fable', name: 'Fable' }
+    await fleet.toggleFavoriteModel('zen', fable)
+    await fleet.toggleFavoriteModel('zen', { instanceId: 'codex', model: 'gpt', name: 'GPT' })
+    expect(fleet.state.settings.favoriteModels.zen.map(f => f.model)).toEqual(['fable', 'gpt'])
+    expect(fleet.state.settings.favoriteModels.mac).toBeUndefined()
+    expect(normalizeSettings(JSON.parse(JSON.stringify(fleet.state.settings))).favoriteModels.zen).toHaveLength(2)
+    await fleet.toggleFavoriteModel('zen', fable)
+    expect(fleet.state.settings.favoriteModels.zen.map(f => f.model)).toEqual(['gpt'])
+  })
+
+  it('drops broken and repeated stars when loading', () => {
+    expect(normalizeSettings({ favoriteModels: 3 }).favoriteModels).toEqual({})
+    expect(normalizeSettings({ favoriteModels: { x: [{ instanceId: 'a', model: 'm' }, { instanceId: 'a', model: 'm', name: 'M' }, { model: 'n' }, null], y: 'no' } }).favoriteModels)
+      .toEqual({ x: [{ instanceId: 'a', model: 'm', name: 'm' }], y: [] })
+  })
+})
+
 describe('projects saved for another machine', () => {
   it('keeps a project the machine has, or one not known yet, and drops one it lacks', () => {
     const projects = [{ id: 'web' }]

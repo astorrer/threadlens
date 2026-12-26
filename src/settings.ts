@@ -68,7 +68,19 @@ export interface NewThreadSettings {
    * The top-level project, model and permissions are for machines without their own.
    */
   newThreadByMachine: Record<string, NewThreadDefaults>
+  /** Models starred on each machine, by machine id, in the order they were starred. The glasses step through them. */
+  favoriteModels: Record<string, FavoriteModel[]>
 }
+
+/** A starred model. The name is kept so the glasses can show it without asking the server. */
+export interface FavoriteModel {
+  instanceId: string
+  model: string
+  name: string
+}
+
+export const sameModel = (a: { instanceId: string; model: string }, b: { instanceId: string; model: string }) =>
+  a.instanceId === b.instanceId && a.model === b.model
 
 /** What a new thread on one machine starts with. */
 export type NewThreadDefaults = Pick<NewThreadSettings, 'projectId' | 'instanceId' | 'model' | 'runtimeMode'>
@@ -368,6 +380,7 @@ export const DEFAULT_SETTINGS: NewThreadSettings = {
   readAloudByMachine: {},
   readAloudMachine: '',
   newThreadByMachine: {},
+  favoriteModels: {},
 }
 
 const KEY = 't3g2.settings'
@@ -422,7 +435,22 @@ export function normalizeSettings(raw: unknown): NewThreadSettings {
         }
         return [id.slice(0, 200), own]
       })),
+    favoriteModels: normalizeFavorites(o.favoriteModels),
   }
+}
+
+function normalizeFavorites(raw: unknown): Record<string, FavoriteModel[]> {
+  if (!raw || typeof raw !== 'object') return {}
+  return Object.fromEntries(Object.entries(raw).slice(0, 20).map(([id, list]) => {
+    const favorites: FavoriteModel[] = []
+    for (const f of Array.isArray(list) ? list : []) {
+      const instanceId = typeof f?.instanceId === 'string' ? f.instanceId.slice(0, 200) : ''
+      const model = typeof f?.model === 'string' ? f.model.slice(0, 200) : ''
+      if (!instanceId || !model || favorites.some(x => sameModel(x, { instanceId, model }))) continue
+      favorites.push({ instanceId, model, name: typeof f.name === 'string' && f.name ? f.name.slice(0, 120) : model })
+    }
+    return [id.slice(0, 200), favorites.slice(0, 30)]
+  }))
 }
 
 /** Pinned and Chats used to be separate pages; both are now Threads, still saved as `pinned`. */

@@ -13,7 +13,7 @@ import { Recorder } from '../audio/recorder'
 import { AUDIO_PROBLEM_TEXT, audioProblem, durationMs, peak, pcm16ToWav } from '../audio/wav'
 import type { Fleet, FleetState } from '../fleet'
 import { currentStep, emptyLive, type PendingRequest, type ThreadLive } from '../t3/activity'
-import { fitNote, isThreadPage, newThreadFor, pagePrompt, PAGES, projectOn, readAloudFor, spokenText, threadPageId, voiceText, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from '../settings'
+import { fitNote, isThreadPage, newThreadFor, sameModel, pagePrompt, PAGES, projectOn, readAloudFor, spokenText, threadPageId, voiceText, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from '../settings'
 import { isMissing, RESET_TEXT, type Insights } from '../t3/insights'
 import { families, limitWarnings, visibleLimits, type LimitAccount } from '../t3/limits'
 import { VOICE_ANSWER } from '../t3/send'
@@ -238,6 +238,8 @@ interface Box { slot: Slot; x: number; y: number; w: number; h: number; text: st
  *           ▅ $ npm test
  *           …chat, newest at the bottom…        █
  */
+
+type ComposeField = 'machine' | 'project' | 'model'
 export class GlassesController {
   private screen: Screen = 'status'
   private created = false
@@ -385,7 +387,7 @@ export class GlassesController {
   private readingOrigin: string | null = null
   private composeModel = ''
   /** Which New thread setting a swipe changes; a tap switches between them. */
-  private composeField: 'machine' | 'project' = 'machine'
+  private composeField: ComposeField = 'machine'
   /** The question or approval being answered, and the answers so far. */
   private answer: {
     request: PendingRequest
@@ -1675,7 +1677,7 @@ export class GlassesController {
     this.screen = 'compose'
     this.clearNotice()
     this.composeModel = ''
-    this.composeField = this.fleet.state.machines.length > 1 ? 'machine' : 'project'
+    this.composeField = this.composeFields()[0]
     await this.renderCompose()
     const machine = this.fleet.defaultMachine
     if (machine && !newThreadFor(this.fleet.state.settings, machine.id).model) {
@@ -1715,6 +1717,33 @@ export class GlassesController {
     if (this.screen === 'compose') await this.renderCompose()
   }
 
+  /** What a tap steps through on the compose screen: machine only with several, model only with starred ones. */
+  private composeFields(): ComposeField[] {
+    const machine = this.fleet.defaultMachine
+    return [
+      ...(this.fleet.state.machines.length > 1 ? ['machine' as const] : []),
+      'project' as const,
+      ...(machine && this.fleet.state.settings.favoriteModels[machine.id]?.length ? ['model' as const] : []),
+    ]
+  }
+
+  /** Step through the server default and the machine's starred models, and save the choice like the phone's Model picker. */
+  private async cycleComposeModel(step: number) {
+    const machine = this.fleet.defaultMachine
+    if (!machine) return
+    const choices = [{ instanceId: '', model: '' }, ...(this.fleet.state.settings.favoriteModels[machine.id] ?? [])]
+    if (choices.length < 2) return
+    const current = newThreadFor(this.fleet.state.settings, machine.id)
+    const at = Math.max(0, choices.findIndex(c => sameModel(c, current)))
+    const next = choices[(at + step + choices.length) % choices.length]
+    await this.fleet.updateNewThread(machine.id, { instanceId: next.instanceId, model: next.model })
+    if (!next.model && !this.composeModel) {
+      const config = await machine.config().catch(() => null)
+      if (this.fleet.defaultMachine === machine) this.composeModel = config?.defaultModel?.model ?? ''
+    }
+    if (this.screen === 'compose') await this.renderCompose()
+  }
+
   /** The chosen project lives on one machine. On a machine that doesn't have it, start the thread with no project. */
   private composeProjectId(machine: Machine | undefined) {
     const id = newThreadFor(this.fleet.state.settings, machine?.id).projectId
@@ -1729,14 +1758,16 @@ export class GlassesController {
     const projectId = queued?.settings.projectId ?? this.composeProjectId(machine)
     const project = projectId === SCRATCH ? 'No project' : machine?.projects().find(p => p.id === projectId)?.title ?? 'Project'
     const multi = this.fleet.state.machines.length > 1
-    const model = settings.model || this.composeModel || 'default model'
+    const favorite = settings.model ? this.fleet.state.settings.favoriteModels[machine?.id ?? '']?.find(f => sameModel(f, settings)) : undefined
+    const model = favorite?.name || settings.model || this.composeModel || 'default model'
+    const fields = this.composeFields()
     const status = this.statusRow(false)
     // The setting a swipe changes is marked < like this >; with one machine only the project is shown.
     const field = (name: string, value: string, on: boolean) => `${name}  ${on ? `< ${value} >` : `  ${value}`}`
     const body = [
       ...(multi ? [field('Machine', machine?.record.label ?? '?', this.composeField === 'machine')] : []),
-      field('Project', project, !multi || this.composeField === 'project'),
-      model,
+      field('Project', project, fields.length === 1 || this.composeField === 'project'),
+      fields.includes('model') ? field('Model', model, this.composeField === 'model') : model,
       '',
       ...(this.composeKind === 'page'
         ? ['Say what this page should show, and how often', 'it should update. A thread builds it and keeps it fresh.']
@@ -1744,7 +1775,7 @@ export class GlassesController {
     ].map(line => fitWidth(line, FULL_W - 8)).join('\n')
     return this.draw('compose', [
       { slot: 'head', x: 0, y: rowY(0), w: FULL_W, h: rowsH(1), text: this.composeKind === 'page' ? '+ New page' : '+ New thread', brightness: BRIGHT },
-      { slot: 'status', x: 0, y: rowY(1), w: FULL_W, h: rowsH(1), text: this.recorder.busy || this.sending || this.hold || this.notice ? status.text : multi ? 'swipe to change · tap: machine/project' : 'swipe to change project · double tap back', brightness: this.recorder.busy || this.sending || this.hold || this.notice ? status.brightness : DIM },
+      { slot: 'status', x: 0, y: rowY(1), w: FULL_W, h: rowsH(1), text: this.recorder.busy || this.sending || this.hold || this.notice ? status.text : fields.length > 1 ? `swipe to change · tap: ${fields.join('/')}` : 'swipe to change project · double tap back', brightness: this.recorder.busy || this.sending || this.hold || this.notice ? status.brightness : DIM },
       { slot: 'body', x: 0, y: rowY(3), w: FULL_W, h: rowsH(7), text: body, brightness: MID },
     ], this.voiceMenu())
   }
@@ -2798,8 +2829,9 @@ export class GlassesController {
       else if (this.screen === 'list') this.openCursor()
       else if (this.screen === 'answer') { if (!this.sending && Date.now() >= this.ignoreTapsUntil) void this.chooseAnswer() }
       else if (this.screen === 'compose') {
-        if (this.fleet.state.machines.length < 2 || this.recorder.busy || this.sending) return
-        this.composeField = this.composeField === 'machine' ? 'project' : 'machine'
+        const fields = this.composeFields()
+        if (fields.length < 2 || this.recorder.busy || this.sending) return
+        this.composeField = fields[(Math.max(0, fields.indexOf(this.composeField)) + 1) % fields.length]
         void this.renderCompose()
       }
       // Tap in a thread: answer what the agent is asking, or jump back to the newest message.
@@ -2831,7 +2863,9 @@ export class GlassesController {
       } else if (this.screen === 'list') this.moveCursor(up ? -1 : 1)
       else if (this.screen === 'answer' && this.answer) { this.answer.cursor += up ? -1 : 1; void this.renderAnswer() }
       else if (this.screen === 'compose' && !this.recorder.busy && !this.sending) {
-        void (this.composeField === 'machine' && this.fleet.state.machines.length > 1 ? this.cycleComposeMachine(up ? -1 : 1) : this.cycleComposeProject(up ? -1 : 1))
+        const field = this.composeFields().includes(this.composeField) ? this.composeField : 'project'
+        const step = up ? -1 : 1
+        void (field === 'machine' ? this.cycleComposeMachine(step) : field === 'model' ? this.cycleComposeModel(step) : this.cycleComposeProject(step))
       }
       else if (this.screen === 'thread') {
         const total = this.chat().length

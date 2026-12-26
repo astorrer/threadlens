@@ -3,7 +3,7 @@ import type { EvenHubEvent } from '@evenrealities/even_hub_sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WAIT_LIMIT_SECONDS } from '../audio/hold'
 import type { Fleet, FleetState, OpenHandler } from '../fleet'
-import { DEFAULT_SETTINGS } from '../settings'
+import { DEFAULT_SETTINGS, newThreadFor, type NewThreadDefaults } from '../settings'
 import type { PinnedThread } from '../t3/types'
 import { GlassesController } from './controller'
 
@@ -85,6 +85,10 @@ function setup(sendDelay = 3, transcribe: () => Promise<string | null> = async (
     subscribe: () => () => {},
     setOpenHandler: (fn: OpenHandler) => { openHandler = fn },
     updateSettings: (patch: Partial<FleetState['settings']>) => saveSettings(patch),
+    updateNewThread: (machineId: string, patch: Partial<NewThreadDefaults>) => {
+      const { projectId, instanceId, model, runtimeMode } = newThreadFor(state.settings, machineId)
+      return saveSettings({ newThreadByMachine: { ...state.settings.newThreadByMachine, [machineId]: { projectId, instanceId, model, runtimeMode, ...patch } } })
+    },
   }) as unknown as Fleet
   /** Saving settings resolves at once unless a test holds it to act during the save. */
   let saveSettings = async (patch: Partial<FleetState['settings']>) => { state.settings = { ...state.settings, ...patch } }
@@ -339,6 +343,41 @@ describe('a voice message to a page', () => {
     expect(g.sendVoice).toHaveBeenCalledTimes(1)
     expect(g.sendVoice.mock.calls[0][0].id).toBe('a')
     expect(g.peek.notice).toBe('● sent, the page will update')
+  })
+})
+
+describe('starred models on the compose screen', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('a tap moves to the model, and a swipe steps through the default and the starred models', async () => {
+    const g = setup()
+    g.state.settings = { ...g.state.settings, favoriteModels: { m1: [{ instanceId: 'claude', model: 'fable', name: 'Fable' }, { instanceId: 'codex', model: 'gpt', name: 'GPT' }] } }
+    await g.start()
+    await g.peek.openCompose('thread')
+    expect(g.peek.sent.get('status')).toContain('tap: project/model')
+    expect(g.peek.sent.get('body')).toContain('< No project >')
+    await g.input.tap()
+    expect(g.peek.sent.get('body')).toContain('< default model >')
+    await g.input.swipe()
+    expect(g.peek.sent.get('body')).toContain('< Fable >')
+    expect(newThreadFor(g.state.settings, 'm1')).toMatchObject({ instanceId: 'claude', model: 'fable' })
+    await vi.advanceTimersByTimeAsync(1000)
+    await g.input.swipe()
+    expect(g.peek.sent.get('body')).toContain('< GPT >')
+    await vi.advanceTimersByTimeAsync(1000)
+    await g.input.swipe()
+    expect(newThreadFor(g.state.settings, 'm1')).toMatchObject({ instanceId: '', model: '' })
+    await g.input.tap()
+    expect(g.peek.sent.get('body')).toContain('< No project >')
+  })
+
+  it('without starred models the model is shown but not picked', async () => {
+    const g = setup()
+    await g.start()
+    await g.peek.openCompose('thread')
+    expect(g.peek.sent.get('body')).not.toContain('Model')
+    expect(g.peek.sent.get('status')).toContain('swipe to change project')
   })
 })
 

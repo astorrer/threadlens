@@ -320,6 +320,16 @@ describe('Machines', () => {
     expect(fleet.state.settings.projectId).toBe(DEFAULT_SETTINGS.projectId)
   })
 
+  it('stars models, which then come first in the model picker', async () => {
+    await openTab('Machines')
+    fireEvent.click(screen.getByRole('button', { name: /Demo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Starred models/ }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Demo model · Demo' }))
+    await saved(() => expect(fleet.state.settings.favoriteModels.demo).toEqual([{ instanceId: 'demo', model: 'demo-model', name: 'Demo model' }]))
+    await choose('Model', '★ Demo model · Demo')
+    await saved(() => expect(newThreadFor(fleet.state.settings, 'demo')).toMatchObject({ model: 'demo-model' }))
+  })
+
   it("shows No project when the saved project isn't on this machine", async () => {
     await openTab('Machines')
     await fleet.updateSettings({ projectId: 'elsewhere' })
