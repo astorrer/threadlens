@@ -287,7 +287,8 @@ export class Fleet {
       await this.pair(origin, result.credential, permissions, id)
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
-      const first = routeName(this.machines.get(id)!.session.origin)
+      const paired = this.machines.get(id)?.session.origin
+      const first = (paired && routeName(paired)) || 'its first address'
       this.state = { ...this.state, notice: `${label} is paired over ${first}, but its ${route} address couldn't be added: ${why} Add it under Add a machine or another address.` }
     }
   }
