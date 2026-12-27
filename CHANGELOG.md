@@ -2,6 +2,10 @@
 
 What changed for people using Thread Lens. The newest release is also in the [README](README.md).
 
+## 1.2.4
+
+- **Star models and pick them on the glasses.** In a machine's card under **Machines**, open **Starred models** and star the ones you use. They come first in the Model picker, marked ★. On the glasses, a tap on the New thread screen reaches Model, and a swipe steps through the server default and your starred models. A star for a model the machine no longer offers stays listed on the phone so you can take it away, and the glasses skip it.
+
 ## 1.2.3
 
 - **Add linked machines in one step.** Under **Machines**, pair a machine with the new **Linked machines** permission on, and Thread Lens lists the machines linked to it in T3, with each link’s access and whether it answers. **Add** pairs one with a code T3 makes for it, at its Tailscale address and, when it has one, its T3 Connect address as the fallback, with the same access as the machine it is linked to. The permission is off by default, as T3 asks for `access:read` and `access:write`, which can also manage that machine’s pairings and sessions. Pairing by hand works as before.

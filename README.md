@@ -16,7 +16,7 @@
 
 Run `npm run check` after `npm ci` to run the same lint, test, build and store checks as [GitHub Actions](https://github.com/astorrer/threadlens/actions/workflows/checks.yml). [Contributor workflow](CONTRIBUTING.md) · [Even Hub releases](docs/RELEASING.md) · [Security reporting](SECURITY.md)
 
-## What’s new in 1.2.3
+## What’s new in 1.2.4
 
 Since 1.0:
 
@@ -29,6 +29,7 @@ Since 1.0:
 - **See who else is waiting on you.** In a thread, the top row counts other threads waiting on you (★2 waiting), and the menu opens the first one, ready to answer. Turn on **Alerts → Open on what needs me** to go there when the app opens.
 - **Set the order of the glasses menus.** Under **Display → Glasses menu**, move items up or down for each screen. **Last pick first**, off by default, puts what you picked last at the top.
 - **Read aloud is set per machine.** With several machines paired, pick one under **Settings for**: on or off, the voice, speed, skip code and auto-read are that machine’s own, and a thread is read with the settings of the machine it is on. Picking a voice no longer jumps back to the first one.
+- **Star models and pick them on the glasses.** Star models in a machine's card under **Machines**. They come first in the Model picker, and on the New thread screen a tap reaches Model, where a swipe steps through them.
 - **New-thread defaults moved to Machines.** Each machine has its own project, model and permissions for threads you start from the glasses, in its card under **Machines**, and **Start on** picks the machine. They are no longer at the bottom of Voice.
 - **A thread that fails to load tries again.** It no longer sits on Loading…: the glasses say why and keep trying until it opens.
 - **Finished threads open every time.** A thread that had not changed since you last opened it could fail to load in the Even app.

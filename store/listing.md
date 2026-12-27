@@ -61,9 +61,9 @@ An independent client; not affiliated with T3 Tools or Even Realities.
 
 **Connections:** Traffic to a paired T3 Connect address passes through the managed tunnel.
 
-## Release notes (1.2.3)
+## Release notes (1.2.4)
 
-Hear replies read aloud through your headphones or car, set per machine. Check a voice message before it goes, and hear it back. Messages can run up to 10 minutes. Start a thread with “In <project>, …” to send it there. T3 thread groups share one row, a thread shows how many others wait on you, and you can set the order of the glasses menus. Pair one machine to add the others linked to it in T3. Threads open and scroll reliably, and a waiting recording stays with its thread.
+Hear replies read aloud through your headphones or car, set per machine. Check a voice message before it goes, and hear it back. Messages can run up to 10 minutes. Start a thread with “In <project>, …” to send it there. T3 thread groups share one row, and a thread shows how many others wait on you. Star models on the phone and pick them on the glasses. Pair one machine to add the others linked to it in T3. Threads open and scroll reliably, and a waiting recording stays with its thread.
 
 ## Reviewer notes
 
